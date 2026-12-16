@@ -16,18 +16,22 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
         _enumerator.RegisterEndpointNotificationCallback(this);
     }
 
-    public IReadOnlyList<AudioDeviceInfo> GetPlaybackDevices()
+    public string? GetDefaultPlaybackDeviceId()
     {
-        string? defaultId = null;
         try
         {
             using var defaultDevice = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            defaultId = defaultDevice.ID;
+            return defaultDevice.ID;
         }
         catch
         {
-            // No default playback device available
+            return null;
         }
+    }
+
+    public IReadOnlyList<AudioDeviceInfo> GetPlaybackDevices()
+    {
+        string? defaultId = GetDefaultPlaybackDeviceId();
 
         var list = new List<AudioDeviceInfo>();
         var collection = _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
@@ -124,6 +128,15 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
     {
         try
         {
+            if (device.FriendlyName.Contains("TwinAudio", StringComparison.OrdinalIgnoreCase) ||
+                device.FriendlyName.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase) ||
+                device.FriendlyName.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) ||
+                device.DeviceFriendlyName.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) ||
+                device.FriendlyName.Contains("Virtual", StringComparison.OrdinalIgnoreCase))
+            {
+                return AudioTransportType.Virtual;
+            }
+
             // PKEY_Device_EnumeratorName {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 24
             var enumeratorKey = new PropertyKey(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 24);
             if (device.Properties.Contains(enumeratorKey))

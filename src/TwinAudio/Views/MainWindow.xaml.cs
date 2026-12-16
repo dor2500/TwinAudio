@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private bool _isInitializing = true;
     private bool _isClosingForExit;
     private bool _wantsMirroring;
+    private string? _previousDefaultDeviceId;
 
     public ObservableCollection<AudioDeviceInfo> AvailableDevices { get; } = [];
     public ObservableCollection<MirrorTargetViewModel> Targets { get; } = [];
@@ -122,6 +123,7 @@ public partial class MainWindow : Window
     {
         _isClosingForExit = true;
         _meterTimer.Stop();
+        RestoreDefaultPlaybackDeviceIfNeeded();
         _mirrorService.Dispose();
         _deviceWatcher.Dispose();
         if (_trayIcon is not null)
@@ -148,6 +150,7 @@ public partial class MainWindow : Window
 
         AutoStartCheck.IsChecked = _settings.AutoMirrorOnStart;
         AutoReconnectCheck.IsChecked = _settings.AutoReconnect;
+        AutoSwitchDefaultCheck.IsChecked = _settings.AutoSwitchDefaultDevice;
         MinimizeTrayCheck.IsChecked = _settings.MinimizeToTray;
         CheckUpdatesCheck.IsChecked = _settings.CheckUpdatesOnStart;
 
@@ -169,6 +172,7 @@ public partial class MainWindow : Window
 
         PrimaryDeviceCombo.ItemsSource = AvailableDevices;
         var primaryMatch = devices.FirstOrDefault(d => d.Id == prevPrimaryId)
+                           ?? devices.FirstOrDefault(d => d.IsVirtual)
                            ?? devices.FirstOrDefault(d => d.IsDefault)
                            ?? devices.FirstOrDefault();
 
@@ -193,6 +197,7 @@ public partial class MainWindow : Window
         _isInitializing = false;
 
         UpdatePrimaryFormatBadge();
+        UpdateVirtualOutputButton();
         UpdateOutputsHeader();
         UpdateStatusUi();
     }
@@ -387,6 +392,7 @@ public partial class MainWindow : Window
         {
             _wantsMirroring = false;
             _mirrorService.Stop();
+            RestoreDefaultPlaybackDeviceIfNeeded();
         }
         else
         {
@@ -421,6 +427,16 @@ public partial class MainWindow : Window
         try
         {
             _wantsMirroring = true;
+            if (_settings.AutoSwitchDefaultDevice)
+            {
+                var currentDefault = _deviceWatcher.GetDefaultPlaybackDeviceId();
+                if (!string.IsNullOrEmpty(currentDefault) && currentDefault != primary.Id)
+                {
+                    _previousDefaultDeviceId ??= currentDefault;
+                    PolicyConfigService.SetDefaultPlaybackDevice(primary.Id);
+                }
+            }
+
             _mirrorService.LatencyMs = _settings.BufferLatencyMs;
             _mirrorService.Start(primary.Id, validTargets);
 
@@ -660,6 +676,7 @@ public partial class MainWindow : Window
         if (_isInitializing) return;
         _settings.AutoMirrorOnStart = AutoStartCheck.IsChecked == true;
         _settings.AutoReconnect = AutoReconnectCheck.IsChecked == true;
+        _settings.AutoSwitchDefaultDevice = AutoSwitchDefaultCheck.IsChecked == true;
         _settings.MinimizeToTray = MinimizeTrayCheck.IsChecked == true;
         _settings.CheckUpdatesOnStart = CheckUpdatesCheck.IsChecked == true;
         _settingsService.Save(_settings);
@@ -719,13 +736,117 @@ public partial class MainWindow : Window
 
         AutoStartCheck.Content = he ? "הפעל אוטומטית בהפעלה" : "Auto-start mirroring";
         AutoReconnectCheck.Content = he ? "חיבור מחדש אוטומטי" : "Auto-reconnect devices";
+        AutoSwitchDefaultCheck.Content = he ? "החלף פלט Windows אוטומטית" : "Auto-switch Windows output";
         MinimizeTrayCheck.Content = he ? "מזער למגש המערכת" : "Minimize to system tray";
         CheckUpdatesCheck.Content = he ? "בדוק עדכונים בהפעלה" : "Check updates on startup";
 
         ReindexTargets();
         UpdateThemeButtonText();
+        UpdateVirtualOutputButton();
         UpdatePrimaryMuteButtonText();
         UpdateStatusUi();
+    }
+
+    private void RestoreDefaultPlaybackDeviceIfNeeded()
+    {
+        if (!string.IsNullOrEmpty(_previousDefaultDeviceId))
+        {
+            PolicyConfigService.SetDefaultPlaybackDevice(_previousDefaultDeviceId);
+            _previousDefaultDeviceId = null;
+        }
+    }
+
+    private void UpdateVirtualOutputButton()
+    {
+        bool he = _settings.Language == "he";
+        var virtualDevice = AvailableDevices.FirstOrDefault(d => d.IsVirtual);
+        if (virtualDevice is not null)
+        {
+            bool namedTwinAudio = virtualDevice.FriendlyName.Contains("TwinAudio", StringComparison.OrdinalIgnoreCase);
+            VirtualOutputButton.Content = namedTwinAudio
+                ? (he ? "✓ פלט TwinAudio מוכן" : "✓ TwinAudio Ready")
+                : (he ? "⚡ הגדר כ-TwinAudio" : "⚡ Rename to TwinAudio");
+        }
+        else
+        {
+            VirtualOutputButton.Content = he ? "⚡ התקן פלט TwinAudio" : "⚡ Setup Virtual Output";
+        }
+    }
+
+    private void VirtualOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool he = _settings.Language == "he";
+        var virtualDevice = AvailableDevices.FirstOrDefault(d => d.IsVirtual);
+
+        if (virtualDevice is null)
+        {
+            var res = System.Windows.MessageBox.Show(
+                he
+                    ? "כדי שיופיע התקן שמע ייעודי בשם TwinAudio בתפריט הקול של Windows, יש להתקין את הדרייבר החינמי VB-Audio Virtual Cable (פעם אחת בלבד).\n\nלפתוח את דף ההורדה הרשמי?"
+                    : "To have a dedicated 'TwinAudio' output device in Windows Sound Settings, install the free VB-Audio Virtual Cable driver (one-time setup).\n\nOpen the official download page?",
+                "TwinAudio Virtual Output",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (res == MessageBoxResult.Yes)
+            {
+                Process.Start(new ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true });
+            }
+            return;
+        }
+
+        // Select it as Primary Source
+        PrimaryDeviceCombo.SelectedItem = virtualDevice;
+
+        if (!virtualDevice.FriendlyName.Contains("TwinAudio", StringComparison.OrdinalIgnoreCase))
+        {
+            var res = System.Windows.MessageBox.Show(
+                he
+                    ? $"זוהה התקן וירטואלי: {virtualDevice.FriendlyName}\n\nהאם לשנות את שמו ב-Windows ל-'TwinAudio' (ידרוש אישור מנהל UAC)?"
+                    : $"Detected virtual device: {virtualDevice.FriendlyName}\n\nRename it to 'TwinAudio' in Windows Sound Settings (requires UAC admin prompt)?",
+                "TwinAudio",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (res == MessageBoxResult.Yes)
+            {
+                TryRenameEndpointToTwinAudio(virtualDevice.Id);
+            }
+        }
+        else if (_settings.AutoSwitchDefaultDevice)
+        {
+            PolicyConfigService.SetDefaultPlaybackDevice(virtualDevice.Id);
+        }
+    }
+
+    private void TryRenameEndpointToTwinAudio(string deviceId)
+    {
+        try
+        {
+            // Endpoint ID format: {0.0.0.00000000}.{GUID}
+            int idx = deviceId.LastIndexOf('{');
+            if (idx < 0) return;
+            string guid = deviceId[idx..];
+            string regPath = $@"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{guid}\Properties";
+            string psCommand =
+                $"Set-ItemProperty -Path '{regPath}' -Name '{{a45c254e-df1c-4efd-8020-67d146a850e0}},2' -Value 'TwinAudio'; " +
+                $"Set-ItemProperty -Path '{regPath}' -Name '{{b3f8fa53-0004-438e-9003-51a46e139bfc}},6' -Value 'TwinAudio'";
+
+            var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"{psCommand}\"",
+                Verb = "runas",
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            proc?.WaitForExit(5000);
+            RefreshDeviceList();
+        }
+        catch
+        {
+            // User cancelled UAC or registry rename failed
+        }
     }
 
     private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e)

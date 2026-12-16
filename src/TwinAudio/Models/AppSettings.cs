@@ -28,6 +28,7 @@ public sealed class AppSettings
     public int BufferLatencyMs { get; set; } = 25;
     public bool AutoMirrorOnStart { get; set; } = true;
     public bool AutoReconnect { get; set; } = true;
+    public bool AutoSwitchDefaultDevice { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
     public bool CheckUpdatesOnStart { get; set; } = true;
     public string Language { get; set; } = "en";

@@ -76,6 +76,7 @@ Windows normally allows only one playback device to receive system audio at a ti
 | **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |
 | **System Tray Mode** | Closing the window minimizes TwinAudio to the Windows tray with quick `Start/Stop Mirroring`, `Check for Updates`, and `Exit` controls. |
 | **Built-in GitHub Releases Updater** | Checks `dor2500/TwinAudio` releases on startup (or via the `Updates` button), downloads `TwinAudio-Setup.exe` with a progress bar, and runs a silent upgrade + automatic restart. |
+| **Virtual `TwinAudio` Output & Auto-Switch** | Automatically switches Windows' default audio output to your Primary Source (e.g. a virtual **`TwinAudio`** device via VB-Cable) when mirroring starts, and restores your previous output when you stop. |
 | **Dark & Light Themes (`🌙 / ☀️`)** | Switch seamlessly between Dark Mode and Light Mode in one click. |
 | **Bilingual UI (`EN` / `עברית`)** | Instant one-click switch between English and full RTL Hebrew. |
 
