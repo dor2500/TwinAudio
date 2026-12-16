@@ -1,11 +1,11 @@
 <Window x:Class="TwinAudio.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TwinAudio — Dual USB Headphones"
+        Title="TwinAudio — Dual USB &amp; Bluetooth Headphones"
         Width="560"
-        Height="690"
+        Height="780"
         MinWidth="520"
-        MinHeight="640"
+        MinHeight="740"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         Background="#0F172A"
@@ -26,7 +26,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -41,10 +41,10 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="TwinAudio" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC"/>
                     <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="8,2,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="11" Foreground="#38BDF8" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="VersionText" Text="v1.1.0" FontSize="11" Foreground="#38BDF8" FontWeight="SemiBold"/>
                     </Border>
                 </StackPanel>
-                <TextBlock x:Name="SubtitleText" Text="Mirror audio to two USB headphones simultaneously" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="SubtitleText" Text="Mirror audio to two USB or Bluetooth headphones" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -55,7 +55,7 @@
 
         <!-- Update Notification Banner (Collapsed by default) -->
         <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed"
-                Background="#172554" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                Background="#172554" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -73,7 +73,7 @@
         </Border>
 
         <!-- Live Status & VU Meter Card -->
-        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="14,12">
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,0,0,10" Padding="14,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -84,7 +84,7 @@
                     <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#64748B" Margin="0,0,10,0"/>
                     <StackPanel>
                         <TextBlock x:Name="StatusTitleText" Text="Ready" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                        <TextBlock x:Name="StatusDetailText" Text="Select two headphones and press Start Mirroring" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="290"/>
+                        <TextBlock x:Name="StatusDetailText" Text="Select two headphones and press Start Mirroring" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="310"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -115,13 +115,13 @@
         </Border>
 
         <!-- Primary Headphones (Source) -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,0,0,8">
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,0,0,6" Padding="14,12">
             <StackPanel>
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,6">
                     <TextBlock x:Name="PrimaryHeaderText" Text="🎧  Headphones 1 (Primary Source)" FontSize="13.5" FontWeight="SemiBold" Foreground="#38BDF8"/>
                     <TextBlock x:Name="PrimaryFormatText" Text="" HorizontalAlignment="Right" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
                 </Grid>
-                <Grid>
+                <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -129,31 +129,65 @@
                     <ComboBox x:Name="PrimaryDeviceCombo" Grid.Column="0" SelectionChanged="DeviceCombo_SelectionChanged"/>
                     <Button x:Name="RefreshDevicesButton" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Content="↻" ToolTip="Refresh audio devices" Click="RefreshDevicesButton_Click" Margin="8,0,0,0" Width="36"/>
                 </Grid>
+
+                <!-- Primary Volume & Mute -->
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="44"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PrimaryVolumeLabelText" Grid.Column="0" Text="Volume" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Slider x:Name="PrimaryVolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryVolumeSlider_ValueChanged"/>
+                    <TextBlock x:Name="PrimaryVolumePercentText" Grid.Column="2" Text="100%" FontSize="12" Foreground="#E2E8F0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                    <Button x:Name="PrimaryMuteButton" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Content="🔊 Mute" Click="PrimaryMuteButton_Click" MinWidth="76"/>
+                </Grid>
+
+                <!-- Primary L / R Channels -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="36"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="36"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="PrimaryLeftSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryChannelSlider_ValueChanged"/>
+                    <TextBlock x:Name="PrimaryLeftText" Grid.Column="2" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="PrimaryRightSlider" Grid.Column="5" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryChannelSlider_ValueChanged"/>
+                    <TextBlock x:Name="PrimaryRightText" Grid.Column="6" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
             </StackPanel>
         </Border>
 
         <!-- Swap Button -->
-        <Grid Grid.Row="4" Margin="0,0,0,8">
-            <Button x:Name="SwapButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Center" Padding="14,4" Click="SwapButton_Click">
+        <Grid Grid.Row="4" Margin="0,0,0,6">
+            <Button x:Name="SwapButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Center" Padding="14,3" Click="SwapButton_Click">
                 <TextBlock x:Name="SwapButtonText" Text="⇅  Swap Headphones" FontSize="11.5" Foreground="#94A3B8"/>
             </Button>
         </Grid>
 
         <!-- Secondary Headphones (Mirror) -->
-        <Border Grid.Row="5" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+        <Border Grid.Row="5" Style="{StaticResource CardStyle}" Margin="0,0,0,10" Padding="14,12">
             <StackPanel>
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,6">
                     <TextBlock x:Name="SecondaryHeaderText" Text="🎧  Headphones 2 (Mirrored Output)" FontSize="13.5" FontWeight="SemiBold" Foreground="#A78BFA"/>
                     <TextBlock x:Name="SecondaryFormatText" Text="" HorizontalAlignment="Right" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
                 </Grid>
-                <ComboBox x:Name="SecondaryDeviceCombo" SelectionChanged="DeviceCombo_SelectionChanged" Margin="0,0,0,12"/>
+                <ComboBox x:Name="SecondaryDeviceCombo" SelectionChanged="DeviceCombo_SelectionChanged" Margin="0,0,0,10"/>
 
-                <!-- Volume & Mute -->
-                <Grid>
+                <!-- Secondary Volume & Mute -->
+                <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="44"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="VolumeLabelText" Grid.Column="0" Text="Volume" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -161,28 +195,48 @@
                     <TextBlock x:Name="VolumePercentText" Grid.Column="2" Text="100%" FontSize="12" Foreground="#E2E8F0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
                     <Button x:Name="MuteButton" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Content="🔊 Mute" Click="MuteButton_Click" MinWidth="76"/>
                 </Grid>
+
+                <!-- Secondary L / R Channels -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="36"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="36"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="SecondaryLeftSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SecondaryChannelSlider_ValueChanged"/>
+                    <TextBlock x:Name="SecondaryLeftText" Grid.Column="2" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="SecondaryRightSlider" Grid.Column="5" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SecondaryChannelSlider_ValueChanged"/>
+                    <TextBlock x:Name="SecondaryRightText" Grid.Column="6" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
             </StackPanel>
         </Border>
 
         <!-- Latency & Preferences -->
-        <Border Grid.Row="6" Style="{StaticResource CardStyle}" Margin="0,0,0,14" Padding="16,12">
+        <Border Grid.Row="6" Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="14,10">
             <StackPanel>
-                <Grid Margin="0,0,0,10">
+                <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="52"/>
+                        <ColumnDefinition Width="54"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="LatencyLabelText" Grid.Column="0" Text="Sync Buffer" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Slider x:Name="LatencySlider" Grid.Column="1" Minimum="10" Maximum="100" Value="25" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="LatencySlider_ValueChanged"/>
+                    <Slider x:Name="LatencySlider" Grid.Column="1" Minimum="10" Maximum="300" Value="25" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="LatencySlider_ValueChanged"/>
                     <TextBlock x:Name="LatencyValueText" Grid.Column="2" Text="25 ms" FontSize="12" Foreground="#38BDF8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
                 <UniformGrid Columns="2" Rows="2">
-                    <CheckBox x:Name="AutoStartCheck" Content="Auto-start mirroring" Margin="0,3" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
-                    <CheckBox x:Name="AutoReconnectCheck" Content="Auto-reconnect USB" Margin="0,3" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
-                    <CheckBox x:Name="MinimizeTrayCheck" Content="Minimize to system tray" Margin="0,3" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
-                    <CheckBox x:Name="CheckUpdatesCheck" Content="Check updates on startup" Margin="0,3" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
+                    <CheckBox x:Name="AutoStartCheck" Content="Auto-start mirroring" Margin="0,2" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
+                    <CheckBox x:Name="AutoReconnectCheck" Content="Auto-reconnect devices" Margin="0,2" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
+                    <CheckBox x:Name="MinimizeTrayCheck" Content="Minimize to system tray" Margin="0,2" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
+                    <CheckBox x:Name="CheckUpdatesCheck" Content="Check updates on startup" Margin="0,2" Checked="SettingsCheck_Changed" Unchecked="SettingsCheck_Changed"/>
                 </UniformGrid>
             </StackPanel>
         </Border>

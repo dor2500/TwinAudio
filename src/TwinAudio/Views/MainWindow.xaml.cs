@@ -97,7 +97,7 @@ public partial class MainWindow : Window
         _trayIcon = new Forms.NotifyIcon
         {
             Icon = icon ?? SystemIcons.Application,
-            Text = "TwinAudio — Dual USB Headphones",
+            Text = "TwinAudio — Dual USB & Bluetooth Headphones",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -128,12 +128,26 @@ public partial class MainWindow : Window
 
     private void ApplySettingsToUi()
     {
+        PrimaryVolumeSlider.Value = Math.Clamp(_settings.PrimaryVolume * 100.0, 0, 100);
+        PrimaryVolumePercentText.Text = $"{(int)PrimaryVolumeSlider.Value}%";
+        PrimaryLeftSlider.Value = Math.Clamp(_settings.PrimaryLeftVolume * 100.0, 0, 100);
+        PrimaryLeftText.Text = $"{(int)PrimaryLeftSlider.Value}%";
+        PrimaryRightSlider.Value = Math.Clamp(_settings.PrimaryRightVolume * 100.0, 0, 100);
+        PrimaryRightText.Text = $"{(int)PrimaryRightSlider.Value}%";
+
         VolumeSlider.Value = Math.Clamp(_settings.SecondaryVolume * 100.0, 0, 150);
         VolumePercentText.Text = $"{(int)VolumeSlider.Value}%";
+        SecondaryLeftSlider.Value = Math.Clamp(_settings.SecondaryLeftVolume * 100.0, 0, 100);
+        SecondaryLeftText.Text = $"{(int)SecondaryLeftSlider.Value}%";
+        SecondaryRightSlider.Value = Math.Clamp(_settings.SecondaryRightVolume * 100.0, 0, 100);
+        SecondaryRightText.Text = $"{(int)SecondaryRightSlider.Value}%";
+
         _mirrorService.Volume = _settings.SecondaryVolume;
+        _mirrorService.LeftVolume = _settings.SecondaryLeftVolume;
+        _mirrorService.RightVolume = _settings.SecondaryRightVolume;
         _mirrorService.IsMuted = _settings.IsSecondaryMuted;
 
-        LatencySlider.Value = Math.Clamp(_settings.BufferLatencyMs, 10, 100);
+        LatencySlider.Value = Math.Clamp(_settings.BufferLatencyMs, 10, 300);
         LatencyValueText.Text = $"{(int)LatencySlider.Value} ms";
         _mirrorService.LatencyMs = (int)LatencySlider.Value;
 
@@ -142,7 +156,7 @@ public partial class MainWindow : Window
         MinimizeTrayCheck.IsChecked = _settings.MinimizeToTray;
         CheckUpdatesCheck.IsChecked = _settings.CheckUpdatesOnStart;
 
-        UpdateMuteButtonText();
+        UpdateMuteButtonsText();
     }
 
     private void RefreshDeviceList()
@@ -161,15 +175,45 @@ public partial class MainWindow : Window
                            ?? _devices.FirstOrDefault();
 
         var secondaryMatch = _devices.FirstOrDefault(d => d.Id == prevSecondaryId && d.Id != primaryMatch?.Id)
-                             ?? _devices.FirstOrDefault(d => d.IsUsb && d.Id != primaryMatch?.Id)
+                             ?? _devices.FirstOrDefault(d => (d.IsUsb || d.IsBluetooth) && d.Id != primaryMatch?.Id)
                              ?? _devices.FirstOrDefault(d => d.Id != primaryMatch?.Id);
 
         PrimaryDeviceCombo.SelectedItem = primaryMatch;
         SecondaryDeviceCombo.SelectedItem = secondaryMatch;
+        SyncPrimarySlidersFromEndpoint(primaryMatch);
         _isInitializing = false;
 
         UpdateDeviceFormatBadges();
         UpdateStatusUi();
+    }
+
+    private void SyncPrimarySlidersFromEndpoint(AudioDeviceInfo? primary)
+    {
+        if (primary is null) return;
+        var (master, left, right, muted) = _deviceWatcher.GetEndpointVolume(primary.Id);
+        _settings.PrimaryVolume = master;
+        _settings.PrimaryLeftVolume = left;
+        _settings.PrimaryRightVolume = right;
+        _settings.IsPrimaryMuted = muted;
+
+        PrimaryVolumeSlider.Value = Math.Round(master * 100.0);
+        PrimaryVolumePercentText.Text = $"{(int)PrimaryVolumeSlider.Value}%";
+        PrimaryLeftSlider.Value = Math.Round(left * 100.0);
+        PrimaryLeftText.Text = $"{(int)PrimaryLeftSlider.Value}%";
+        PrimaryRightSlider.Value = Math.Round(right * 100.0);
+        PrimaryRightText.Text = $"{(int)PrimaryRightSlider.Value}%";
+        UpdateMuteButtonsText();
+    }
+
+    private void ApplyPrimaryVolumeToEndpoint()
+    {
+        if (PrimaryDeviceCombo.SelectedItem is not AudioDeviceInfo primary) return;
+        _deviceWatcher.SetEndpointVolume(
+            primary.Id,
+            _settings.PrimaryVolume,
+            _settings.PrimaryLeftVolume,
+            _settings.PrimaryRightVolume,
+            _settings.IsPrimaryMuted);
     }
 
     private void UpdateDeviceFormatBadges()
@@ -195,10 +239,7 @@ public partial class MainWindow : Window
 
     private void OnMirrorStateChanged(bool isRunning, string? errorReason)
     {
-        Dispatcher.Invoke(() =>
-        {
-            UpdateStatusUi(errorReason);
-        });
+        Dispatcher.Invoke(() => UpdateStatusUi(errorReason));
     }
 
     private void UpdateStatusUi(string? errorReason = null)
@@ -275,7 +316,7 @@ public partial class MainWindow : Window
                 bool he = _settings.Language == "he";
                 System.Windows.MessageBox.Show(
                     he
-                        ? "יש לבחור שני התקני שמע שונים (זוג אוזניות 1 וזוג אוזניות 2)."
+                        ? "יש לבחור שני התקני שמע שונים (אוזניות 1 ואוזניות 2)."
                         : "Please select two different audio devices (Headphones 1 and Headphones 2).",
                     "TwinAudio",
                     MessageBoxButton.OK,
@@ -334,6 +375,7 @@ public partial class MainWindow : Window
         _isInitializing = true;
         PrimaryDeviceCombo.SelectedItem = s;
         SecondaryDeviceCombo.SelectedItem = p;
+        SyncPrimarySlidersFromEndpoint(s);
         _isInitializing = false;
 
         _settings.PrimaryDeviceId = s.Id;
@@ -351,6 +393,13 @@ public partial class MainWindow : Window
         var p = PrimaryDeviceCombo.SelectedItem as AudioDeviceInfo;
         var s = SecondaryDeviceCombo.SelectedItem as AudioDeviceInfo;
 
+        if (ReferenceEquals(sender, PrimaryDeviceCombo))
+        {
+            _isInitializing = true;
+            SyncPrimarySlidersFromEndpoint(p);
+            _isInitializing = false;
+        }
+
         _settings.PrimaryDeviceId = p?.Id;
         _settings.SecondaryDeviceId = s?.Id;
         _settingsService.Save(_settings);
@@ -360,6 +409,35 @@ public partial class MainWindow : Window
         {
             TryStartMirroring(silentIfMissing: true);
         }
+    }
+
+    private void PrimaryVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isInitializing) return;
+        float vol = (float)(e.NewValue / 100.0);
+        _settings.PrimaryVolume = vol;
+        PrimaryVolumePercentText.Text = $"{(int)e.NewValue}%";
+        ApplyPrimaryVolumeToEndpoint();
+        _settingsService.Save(_settings);
+    }
+
+    private void PrimaryChannelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isInitializing) return;
+        _settings.PrimaryLeftVolume = (float)(PrimaryLeftSlider.Value / 100.0);
+        _settings.PrimaryRightVolume = (float)(PrimaryRightSlider.Value / 100.0);
+        PrimaryLeftText.Text = $"{(int)PrimaryLeftSlider.Value}%";
+        PrimaryRightText.Text = $"{(int)PrimaryRightSlider.Value}%";
+        ApplyPrimaryVolumeToEndpoint();
+        _settingsService.Save(_settings);
+    }
+
+    private void PrimaryMuteButton_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.IsPrimaryMuted = !_settings.IsPrimaryMuted;
+        ApplyPrimaryVolumeToEndpoint();
+        _settingsService.Save(_settings);
+        UpdateMuteButtonsText();
     }
 
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -372,17 +450,43 @@ public partial class MainWindow : Window
         _settingsService.Save(_settings);
     }
 
+    private void SecondaryChannelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isInitializing) return;
+        float left = (float)(SecondaryLeftSlider.Value / 100.0);
+        float right = (float)(SecondaryRightSlider.Value / 100.0);
+        _mirrorService.LeftVolume = left;
+        _mirrorService.RightVolume = right;
+        _settings.SecondaryLeftVolume = left;
+        _settings.SecondaryRightVolume = right;
+        SecondaryLeftText.Text = $"{(int)SecondaryLeftSlider.Value}%";
+        SecondaryRightText.Text = $"{(int)SecondaryRightSlider.Value}%";
+        _settingsService.Save(_settings);
+    }
+
     private void MuteButton_Click(object sender, RoutedEventArgs e)
     {
         _settings.IsSecondaryMuted = !_settings.IsSecondaryMuted;
         _mirrorService.IsMuted = _settings.IsSecondaryMuted;
         _settingsService.Save(_settings);
-        UpdateMuteButtonText();
+        UpdateMuteButtonsText();
     }
 
-    private void UpdateMuteButtonText()
+    private void UpdateMuteButtonsText()
     {
         bool he = _settings.Language == "he";
+
+        if (_settings.IsPrimaryMuted)
+        {
+            PrimaryMuteButton.Content = he ? "🔇 מושתק" : "🔇 Muted";
+            PrimaryMuteButton.Background = new SolidColorBrush(MediaColor.FromRgb(127, 29, 29));
+        }
+        else
+        {
+            PrimaryMuteButton.Content = he ? "🔊 השתק" : "🔊 Mute";
+            PrimaryMuteButton.Background = new SolidColorBrush(MediaColor.FromRgb(30, 41, 59));
+        }
+
         if (_settings.IsSecondaryMuted)
         {
             MuteButton.Content = he ? "🔇 מושתק" : "🔇 Muted";
@@ -430,21 +534,22 @@ public partial class MainWindow : Window
         LangToggleButton.Content = he ? "English" : "עברית";
         CheckUpdateButton.Content = he ? "עדכונים" : "Updates";
         SubtitleText.Text = he
-            ? "שידור שמע זהה לשני זוגות אוזניות USB בו-זמנית"
-            : "Mirror audio to two USB headphones simultaneously";
+            ? "שידור שמע זהה לאוזניות USB ובלוטוס בו-זמנית"
+            : "Mirror audio to two USB or Bluetooth headphones";
 
         PrimaryHeaderText.Text = he ? "🎧  אוזניות 1 (מקור ראשי)" : "🎧  Headphones 1 (Primary Source)";
         SecondaryHeaderText.Text = he ? "🎧  אוזניות 2 (שידור מקביל)" : "🎧  Headphones 2 (Mirrored Output)";
         SwapButtonText.Text = he ? "⇅  החלף בין האוזניות" : "⇅  Swap Headphones";
+        PrimaryVolumeLabelText.Text = he ? "עוצמה" : "Volume";
         VolumeLabelText.Text = he ? "עוצמה" : "Volume";
         LatencyLabelText.Text = he ? "באפר סנכרון" : "Sync Buffer";
 
         AutoStartCheck.Content = he ? "הפעל אוטומטית בהפעלה" : "Auto-start mirroring";
-        AutoReconnectCheck.Content = he ? "חיבור מחדש אוטומטי (USB)" : "Auto-reconnect USB";
+        AutoReconnectCheck.Content = he ? "חיבור מחדש אוטומטי" : "Auto-reconnect devices";
         MinimizeTrayCheck.Content = he ? "מזער למגש המערכת" : "Minimize to system tray";
         CheckUpdatesCheck.Content = he ? "בדוק עדכונים בהפעלה" : "Check updates on startup";
 
-        UpdateMuteButtonText();
+        UpdateMuteButtonsText();
         UpdateStatusUi();
     }
 

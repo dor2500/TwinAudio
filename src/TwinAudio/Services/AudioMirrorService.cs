@@ -1,6 +1,7 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using TwinAudio.Models;
 
 namespace TwinAudio.Services;
 
@@ -10,8 +11,10 @@ public sealed class AudioMirrorService : IDisposable
     private WasapiLoopbackCapture? _capture;
     private WasapiOut? _output;
     private BufferedWaveProvider? _buffer;
-    private VolumeSampleProvider? _volumeProvider;
+    private StereoChannelVolumeSampleProvider? _volumeProvider;
     private float _volume = 1.0f;
+    private float _leftVolume = 1.0f;
+    private float _rightVolume = 1.0f;
     private bool _muted;
     private int _latencyMs = 25;
     private volatile bool _isRunning;
@@ -37,6 +40,26 @@ public sealed class AudioMirrorService : IDisposable
         }
     }
 
+    public float LeftVolume
+    {
+        get => _leftVolume;
+        set
+        {
+            _leftVolume = Math.Clamp(value, 0f, 1f);
+            UpdateVolumeProvider();
+        }
+    }
+
+    public float RightVolume
+    {
+        get => _rightVolume;
+        set
+        {
+            _rightVolume = Math.Clamp(value, 0f, 1f);
+            UpdateVolumeProvider();
+        }
+    }
+
     public bool IsMuted
     {
         get => _muted;
@@ -50,7 +73,7 @@ public sealed class AudioMirrorService : IDisposable
     public int LatencyMs
     {
         get => _latencyMs;
-        set => _latencyMs = Math.Clamp(value, 10, 120);
+        set => _latencyMs = Math.Clamp(value, 10, 300);
     }
 
     public void Start(string primaryDeviceId, string secondaryDeviceId)
@@ -79,14 +102,20 @@ public sealed class AudioMirrorService : IDisposable
             _capture = new WasapiLoopbackCapture(primaryDevice);
             var captureFormat = _capture.WaveFormat;
 
+            bool isSecondaryBluetooth =
+                DeviceWatcherService.DetectTransport(secondaryDevice) == AudioTransportType.Bluetooth;
+
+            int effectiveLatency = isSecondaryBluetooth
+                ? Math.Max(_latencyMs, 60)
+                : _latencyMs;
+
             _buffer = new BufferedWaveProvider(captureFormat)
             {
                 DiscardOnBufferOverflow = true,
                 ReadFully = true,
-                BufferDuration = TimeSpan.FromMilliseconds(500)
+                BufferDuration = TimeSpan.FromMilliseconds(Math.Max(800, effectiveLatency * 5))
             };
 
-            _output = new WasapiOut(secondaryDevice, AudioClientShareMode.Shared, true, _latencyMs);
             var targetFormat = secondaryDevice.AudioClient.MixFormat;
 
             ISampleProvider pipeline = _buffer.ToSampleProvider();
@@ -97,16 +126,20 @@ public sealed class AudioMirrorService : IDisposable
                 pipeline = new WdlResamplingSampleProvider(pipeline, targetFormat.SampleRate);
             }
 
-            _volumeProvider = new VolumeSampleProvider(pipeline)
+            _volumeProvider = new StereoChannelVolumeSampleProvider(pipeline)
             {
-                Volume = _muted ? 0f : _volume
+                MasterVolume = _volume,
+                LeftVolume = _leftVolume,
+                RightVolume = _rightVolume,
+                IsMuted = _muted
             };
 
             var meterProvider = new PeakMeterSampleProvider(_volumeProvider, peak => _outputPeak = peak);
 
-            _output.Init(meterProvider);
+            // Some Bluetooth A2DP drivers fail with event-driven WASAPI; fall back to timer-driven mode if needed.
+            _output = InitializeOutputWithFallback(secondaryDevice, meterProvider, effectiveLatency, isSecondaryBluetooth);
 
-            var maxDriftMs = Math.Max(_latencyMs * 3.5, 90.0);
+            var maxDriftMs = Math.Max(effectiveLatency * 3.5, isSecondaryBluetooth ? 180.0 : 90.0);
 
             _capture.DataAvailable += (_, args) =>
             {
@@ -149,6 +182,28 @@ public sealed class AudioMirrorService : IDisposable
         }
 
         StateChanged?.Invoke(true, null);
+    }
+
+    private static WasapiOut InitializeOutputWithFallback(
+        MMDevice secondaryDevice,
+        ISampleProvider provider,
+        int latencyMs,
+        bool isBluetooth)
+    {
+        bool preferEventSync = !isBluetooth;
+        var primaryAttempt = new WasapiOut(secondaryDevice, AudioClientShareMode.Shared, preferEventSync, latencyMs);
+        try
+        {
+            primaryAttempt.Init(provider);
+            return primaryAttempt;
+        }
+        catch
+        {
+            primaryAttempt.Dispose();
+            var fallback = new WasapiOut(secondaryDevice, AudioClientShareMode.Shared, !preferEventSync, Math.Max(latencyMs, 60));
+            fallback.Init(provider);
+            return fallback;
+        }
     }
 
     public void Stop()
@@ -208,7 +263,10 @@ public sealed class AudioMirrorService : IDisposable
         var vp = _volumeProvider;
         if (vp is not null)
         {
-            vp.Volume = _muted ? 0f : _volume;
+            vp.MasterVolume = _volume;
+            vp.LeftVolume = _leftVolume;
+            vp.RightVolume = _rightVolume;
+            vp.IsMuted = _muted;
         }
     }
 
@@ -246,6 +304,49 @@ public sealed class AudioMirrorService : IDisposable
     public void Dispose()
     {
         Stop();
+    }
+
+    private sealed class StereoChannelVolumeSampleProvider(ISampleProvider source) : ISampleProvider
+    {
+        public WaveFormat WaveFormat => source.WaveFormat;
+        public float MasterVolume { get; set; } = 1.0f;
+        public float LeftVolume { get; set; } = 1.0f;
+        public float RightVolume { get; set; } = 1.0f;
+        public bool IsMuted { get; set; }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int read = source.Read(buffer, offset, count);
+            if (IsMuted)
+            {
+                Array.Clear(buffer, offset, read);
+                return read;
+            }
+
+            int channels = WaveFormat.Channels;
+            float leftGain = MasterVolume * LeftVolume;
+            float rightGain = MasterVolume * RightVolume;
+
+            if (channels == 1)
+            {
+                float monoGain = MasterVolume * ((LeftVolume + RightVolume) * 0.5f);
+                for (int i = 0; i < read; i++)
+                {
+                    buffer[offset + i] *= monoGain;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < read; i++)
+                {
+                    int ch = i % channels;
+                    float gain = ch == 0 ? leftGain : (ch == 1 ? rightGain : MasterVolume);
+                    buffer[offset + i] *= gain;
+                }
+            }
+
+            return read;
+        }
     }
 
     private sealed class PeakMeterSampleProvider(ISampleProvider source, Action<float> onPeak) : ISampleProvider

@@ -39,7 +39,7 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
                 try
                 {
                     var mixFormat = device.AudioClient.MixFormat;
-                    var isUsb = IsUsbDevice(device);
+                    var transport = DetectTransport(device);
 
                     list.Add(new AudioDeviceInfo
                     {
@@ -47,7 +47,7 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
                         FriendlyName = device.FriendlyName,
                         DeviceName = device.DeviceFriendlyName,
                         IsDefault = device.ID == defaultId,
-                        IsUsb = isUsb,
+                        Transport = transport,
                         SampleRate = mixFormat.SampleRate,
                         Channels = mixFormat.Channels
                     });
@@ -61,31 +61,91 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
 
         return list
             .OrderByDescending(d => d.IsDefault)
-            .ThenByDescending(d => d.IsUsb)
+            .ThenByDescending(d => d.IsUsb || d.IsBluetooth)
+            .ThenBy(d => d.FriendlyName.Contains("Hands-Free", StringComparison.OrdinalIgnoreCase))
             .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    private static bool IsUsbDevice(MMDevice device)
+    public (float Master, float Left, float Right, bool Muted) GetEndpointVolume(string deviceId)
     {
         try
         {
-            if (device.FriendlyName.Contains("USB", StringComparison.OrdinalIgnoreCase) ||
-                device.DeviceFriendlyName.Contains("USB", StringComparison.OrdinalIgnoreCase))
+            using var device = _enumerator.GetDevice(deviceId);
+            var vol = device.AudioEndpointVolume;
+            float master = vol.MasterVolumeLevelScalar;
+            bool muted = vol.Mute;
+            float left = 1.0f;
+            float right = 1.0f;
+
+            if (vol.Channels.Count >= 2 && master > 0.001f)
             {
-                return true;
+                left = Math.Clamp(vol.Channels[0].VolumeLevelScalar / master, 0f, 1f);
+                right = Math.Clamp(vol.Channels[1].VolumeLevelScalar / master, 0f, 1f);
             }
 
+            return (master, left, right, muted);
+        }
+        catch
+        {
+            return (1.0f, 1.0f, 1.0f, false);
+        }
+    }
+
+    public void SetEndpointVolume(string deviceId, float master, float left, float right, bool muted)
+    {
+        try
+        {
+            using var device = _enumerator.GetDevice(deviceId);
+            var vol = device.AudioEndpointVolume;
+            vol.Mute = muted;
+
+            float clampedMaster = Math.Clamp(master, 0f, 1f);
+            float clampedLeft = Math.Clamp(left, 0f, 1f);
+            float clampedRight = Math.Clamp(right, 0f, 1f);
+
+            if (vol.Channels.Count >= 2)
+            {
+                vol.Channels[0].VolumeLevelScalar = clampedMaster * clampedLeft;
+                vol.Channels[1].VolumeLevelScalar = clampedMaster * clampedRight;
+            }
+            else
+            {
+                vol.MasterVolumeLevelScalar = clampedMaster;
+            }
+        }
+        catch
+        {
+            // Ignore if endpoint does not support volume control or was removed
+        }
+    }
+
+    public static AudioTransportType DetectTransport(MMDevice device)
+    {
+        try
+        {
             // PKEY_Device_EnumeratorName {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 24
             var enumeratorKey = new PropertyKey(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 24);
             if (device.Properties.Contains(enumeratorKey))
             {
-                var value = device.Properties[enumeratorKey].Value?.ToString();
-                if (!string.IsNullOrEmpty(value) &&
-                    value.Contains("USB", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+                var value = device.Properties[enumeratorKey].Value?.ToString() ?? "";
+                if (value.Contains("BTH", StringComparison.OrdinalIgnoreCase))
+                    return AudioTransportType.Bluetooth;
+                if (value.Contains("USB", StringComparison.OrdinalIgnoreCase))
+                    return AudioTransportType.Usb;
+            }
+
+            if (device.FriendlyName.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+                device.DeviceFriendlyName.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+                device.FriendlyName.Contains("Hands-Free", StringComparison.OrdinalIgnoreCase))
+            {
+                return AudioTransportType.Bluetooth;
+            }
+
+            if (device.FriendlyName.Contains("USB", StringComparison.OrdinalIgnoreCase) ||
+                device.DeviceFriendlyName.Contains("USB", StringComparison.OrdinalIgnoreCase))
+            {
+                return AudioTransportType.Usb;
             }
         }
         catch
@@ -93,7 +153,7 @@ public sealed class DeviceWatcherService : IMMNotificationClient, IDisposable
             // Ignore property access failures
         }
 
-        return false;
+        return AudioTransportType.Other;
     }
 
     public void OnDeviceStateChanged(string deviceId, DeviceState newState) => DevicesChanged?.Invoke();

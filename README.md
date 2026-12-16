@@ -1,8 +1,8 @@
 <div align="center">
   <img src="docs/screenshots/twinaudio-logo.png" alt="TwinAudio Logo" width="120" />
   <h1>TwinAudio</h1>
-  <p><strong>Stream identical Windows audio simultaneously to two USB headphones — plug &amp; play, low latency, zero external drivers.</strong></p>
-  <p dir="rtl"><strong>שידור שמע זהה לשני זוגות אוזניות USB בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
+  <p><strong>Stream identical Windows audio simultaneously to two USB or Bluetooth headphones — plug &amp; play, low latency, zero external drivers.</strong></p>
+  <p dir="rtl"><strong>שידור שמע זהה לשני זוגות אוזניות USB או בלוטוס (Bluetooth) בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
 
   <p>
     <a href="https://github.com/dor2500/TwinAudio/releases/latest">
@@ -67,11 +67,11 @@ Windows normally allows only one playback device to receive system audio at a ti
 
 | Feature / תכונה | Description / הסבר |
 |---|---|
-| **Headphones 1 & 2 Selectors** | Lists all active playback devices, prioritizing USB headphones and showing their sample rate & channel format (e.g. `USB • 48 kHz • 2ch`). |
+| **Headphones 1 & 2 Selectors** | Lists all active playback devices, prioritizing USB & Bluetooth headphones and showing their transport & format badge (e.g. `USB • 48 kHz • 2ch`, `Bluetooth • 44.1 kHz • 2ch`). |
 | **Swap Headphones (`⇅`)** | Instantly swaps Primary and Mirrored devices without stopping your workflow. |
-| **Independent Volume & Mute** | Adjust Headphones 2 volume from `0%` to `150%` or mute it independently without touching Headphones 1 or Windows master volume. |
+| **Per-Device & Per-Channel Volume (`L / R`)** | Control Master Volume, Mute, and **Left (`L`) / Right (`R`) channels independently** for **both** Headphones 1 and Headphones 2 (up to `150%` gain on Headphones 2). |
 | **Live Dual VU Meters (`HP1` / `HP2`)** | Real-time peak meters confirming audio is actively captured and transmitted to both headphones. |
-| **Sync Buffer (`10–100 ms`)** | Fine-tune latency vs. stability. Default is `25 ms` (ideal for USB headphones). Lower if you want tighter sync; raise slightly if you hear crackling on busy systems. |
+| **Sync Buffer (`10–300 ms`)** | Fine-tune latency vs. stability. Default is `25 ms` for USB, and automatically adapts (`≥ 60 ms` + WASAPI event/timer fallback) for Bluetooth A2DP headphones. |
 | **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |
 | **System Tray Mode** | Closing the window minimizes TwinAudio to the Windows tray with quick `Start/Stop Mirroring`, `Check for Updates`, and `Exit` controls. |
 | **Built-in GitHub Releases Updater** | Checks `dor2500/TwinAudio` releases on startup (or via the `Updates` button), downloads `TwinAudio-Setup.exe` with a progress bar, and runs a silent upgrade + automatic restart. |
