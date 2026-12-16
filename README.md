@@ -1,69 +1,111 @@
 <div align="center">
-  <img src="docs/screenshots/twinaudio-logo.png" alt="TwinAudio Logo" width="110" />
+  <img src="docs/screenshots/twinaudio-logo.png" alt="TwinAudio Logo" width="120" />
   <h1>TwinAudio</h1>
   <p><strong>Stream identical Windows audio simultaneously to two USB headphones — plug &amp; play, low latency, zero external drivers.</strong></p>
+  <p dir="rtl"><strong>שידור שמע זהה לשני זוגות אוזניות USB בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
 
   <p>
     <a href="https://github.com/dor2500/TwinAudio/releases/latest">
       <img src="https://img.shields.io/github/v/release/dor2500/TwinAudio?style=for-the-badge&color=38bdf8" alt="Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-0ea5e9?style=for-the-badge" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/Runtime-Self--Contained%20(.NET%208)-8b5cf6?style=for-the-badge" alt="Self-Contained" />
     <img src="https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge" alt="MIT License" />
   </p>
 </div>
 
 ---
 
-## Screenshots
+## Screenshots / צילומי מסך
 
 <p align="center">
-  <img src="docs/screenshots/main-window.png" alt="TwinAudio Main Window (English)" width="46%" />
+  <img src="docs/screenshots/main-window.png" alt="TwinAudio Main Window (English)" width="47%" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/main-window-he.png" alt="TwinAudio Main Window (Hebrew / עברית)" width="46%" />
+  <img src="docs/screenshots/main-window-he.png" alt="TwinAudio Main Window (Hebrew / עברית)" width="47%" />
 </p>
 
----
-
-## Features
-
-- **Dual USB Headphone Mirroring** — Connect 2 pairs of USB headphones to your laptop and hear the exact same audio on both simultaneously.
-- **Native WASAPI Loopback Engine** — Uses Windows WASAPI shared-mode loopback + real-time resampling (`NAudio`), with automatic sample-rate & channel matching (no Virtual Audio Cable or Voicemeeter needed).
-- **Low-Latency & Drift Protection** — Configurable sync buffer (10–100 ms, default 25 ms) with automatic clock-drift protection so audio stays in sync over long sessions.
-- **Independent Volume & Mute** — Adjust volume (0%–150%) or mute the mirrored headphones independently without affecting the primary headphones.
-- **Live Dual VU Meters** — Real-time peak meters for Headphones 1 and Headphones 2.
-- **USB Hot-Plug & Auto-Reconnect** — Automatically detects when USB headphones are plugged in or unplugged and resumes mirroring seamlessly.
-- **System Tray Support** — Minimize to the Windows system tray with quick Start/Stop controls.
-- **Built-in GitHub Releases Updater** — Checks `dor2500/TwinAudio` releases on startup (or on demand), downloads `TwinAudio-Setup.exe`, and installs updates seamlessly.
-- **Bilingual UI (English / עברית)** — Switch between English and Hebrew RTL with one click.
+| English UI | ממשק בעברית (RTL) |
+|---|---|
+| Clean dark-mode interface with live dual VU meters, per-device format badges, and one-click mirroring. | ממשק מלא בעברית מימין לשמאל, כולל מדי עוצמה חיים, זיהוי אוטומטי של אוזניות USB ובדיקת עדכונים. |
 
 ---
 
-## Installation
+## What is TwinAudio? / מה זה TwinAudio?
 
-1. Download **`TwinAudio-Setup.exe`** from the [Latest Release](https://github.com/dor2500/TwinAudio/releases/latest).
-2. Run **`TwinAudio-Setup.exe`** (self-contained — no .NET runtime installation required).
-3. Plug in both pairs of USB headphones.
-4. Select **Headphones 1 (Primary Source)** and **Headphones 2 (Mirrored Output)**, then click **Start Mirroring**.
+**English:**
+Windows normally allows only one playback device to receive system audio at a time. When two people want to watch a movie, listen to music, or play a game together on a laptop using **two pairs of USB headphones**, Windows has no built-in way to output to both simultaneously.
+
+**TwinAudio** solves this natively in one lightweight app:
+1. Plug in both pairs of USB headphones.
+2. Select **Headphones 1 (Primary Source)** and **Headphones 2 (Mirrored Output)**.
+3. Click **Start Mirroring** — both headphones immediately hear the exact same audio.
+
+<div dir="rtl">
+
+**עברית:**
+כברירת מחדל, מערכת Windows מאפשרת להשמיע שמע רק להתקן שמע אחד בכל רגע. כשרוצים לחבר **שני זוגות אוזניות USB** ללפטופ ולשמוע את אותו סרט, מוזיקה או משחק בו-זמנית — אין לכך פתרון מובנה ב-Windows.
+
+**TwinAudio** פותרת את זה בצורה פשוטה וישירה בלי להתקין דרייברים מסובכים כמו Voicemeeter או Virtual Audio Cable:
+1. מחברים את שני זוגות אוזניות ה-USB ללפטופ.
+2. בוחרים **אוזניות 1 (מקור ראשי)** ו-**אוזניות 2 (שידור מקביל)**.
+3. לוחצים **הפעל שידור כפול** — ושני הזוגות שומעים מיד את אותו שמע בדיוק.
+
+</div>
 
 ---
 
-## Building from Source
+## How It Works Under the Hood / איך זה עובד טכנית
+
+- **WASAPI Loopback Capture (`NAudio`):** Captures the exact audio stream rendered to **Headphones 1** in real time without modifying Windows default drivers.
+- **Automatic Format & Channel Matching:** If Headphones 1 runs at `48 kHz / Stereo` and Headphones 2 runs at `44.1 kHz / Mono` (or any other combination), TwinAudio automatically resamples (`WdlResamplingSampleProvider`) and maps channels on the fly.
+- **Clock-Drift Protection:** Monitors the `BufferedWaveProvider` duration and prevents buffer buildup over long listening sessions so audio stays tightly synced.
+- **USB Hot-Plug Watcher (`IMMNotificationClient`):** Listens to Windows audio endpoint events. If a USB headset is unplugged and plugged back in, TwinAudio detects it immediately and resumes mirroring automatically.
+
+---
+
+## Detailed Feature Guide / פירוט מלא של היכולות
+
+| Feature / תכונה | Description / הסבר |
+|---|---|
+| **Headphones 1 & 2 Selectors** | Lists all active playback devices, prioritizing USB headphones and showing their sample rate & channel format (e.g. `USB • 48 kHz • 2ch`). |
+| **Swap Headphones (`⇅`)** | Instantly swaps Primary and Mirrored devices without stopping your workflow. |
+| **Independent Volume & Mute** | Adjust Headphones 2 volume from `0%` to `150%` or mute it independently without touching Headphones 1 or Windows master volume. |
+| **Live Dual VU Meters (`HP1` / `HP2`)** | Real-time peak meters confirming audio is actively captured and transmitted to both headphones. |
+| **Sync Buffer (`10–100 ms`)** | Fine-tune latency vs. stability. Default is `25 ms` (ideal for USB headphones). Lower if you want tighter sync; raise slightly if you hear crackling on busy systems. |
+| **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |
+| **System Tray Mode** | Closing the window minimizes TwinAudio to the Windows tray with quick `Start/Stop Mirroring`, `Check for Updates`, and `Exit` controls. |
+| **Built-in GitHub Releases Updater** | Checks `dor2500/TwinAudio` releases on startup (or via the `Updates` button), downloads `TwinAudio-Setup.exe` with a progress bar, and runs a silent upgrade + automatic restart. |
+| **Bilingual UI (`EN` / `עברית`)** | Instant one-click switch between English and full RTL Hebrew. |
+
+---
+
+## Installation / התקנה
+
+1. Download **`TwinAudio-Setup.exe`** from the [**Latest Release**](https://github.com/dor2500/TwinAudio/releases/latest).
+2. Run **`TwinAudio-Setup.exe`** and follow the setup wizard.
+   - Completely **self-contained** (`win-x64`) — **no .NET installation required**.
+   - Optional desktop shortcut and "Start with Windows" checkbox included.
+3. Plug in both USB headphones and launch **TwinAudio**.
+
+---
+
+## Building from Source / בנייה מקוד המקור
 
 ### Prerequisites
-- Windows 10/11 (x64)
+- Windows 10 or Windows 11 (x64)
 - [.NET 8 SDK](https://dotnet.microsoft.com/download) (or newer)
-- [Inno Setup 6](https://jrsoftware.org/isinfo.php) (to build `TwinAudio-Setup.exe`)
+- [Inno Setup 6](https://jrsoftware.org/isinfo.php) (to compile `TwinAudio-Setup.exe`)
 
-### Build & Package
+### Commands
 ```powershell
-# Build & run in Release mode
+# Run in Release mode
 dotnet run --project src/TwinAudio/TwinAudio.csproj -c Release
 
 # Publish self-contained win-x64 + build TwinAudio-Setup.exe
 powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version "1.0.0"
 ```
 
-The installer will be generated at `artifacts/installer/TwinAudio-Setup.exe`.
+The installer will be output to `artifacts/installer/TwinAudio-Setup.exe`.
 
 ---
 
