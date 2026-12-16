@@ -5,7 +5,7 @@
 #define MyAppPublisher "TwinAudio"
 #define MyAppURL "https://github.com/dor2500/TwinAudio"
 #define MyAppExeName "TwinAudio.exe"
-#define PublishDir "..\artifacts\publish\win-x64"
+#define PublishDir "..\artifacts\publish\rust-win64"
 
 [Setup]
 AppId={{8F3D9E21-4B6A-4E12-9C7A-1B5D8F2A9C01}

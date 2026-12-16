@@ -1,6 +1,8 @@
 bin/
 obj/
 artifacts/
+target/
+src-rust/target/
 *.user
 *.suo
 .vs/

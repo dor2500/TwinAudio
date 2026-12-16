@@ -1,29 +1,34 @@
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$Proj = Join-Path $Root "src\TwinAudio\TwinAudio.csproj"
-$PublishDir = Join-Path $Root "artifacts\publish\win-x64"
+$RustDir = Join-Path $Root "src-rust"
+$PublishDir = Join-Path $Root "artifacts\publish\rust-win64"
 $IssPath = Join-Path $Root "installer\TwinAudio.iss"
+$Cargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 
-Write-Host "Publishing TwinAudio v$Version (win-x64 self-contained)..." -ForegroundColor Cyan
+if (-not (Test-Path $Cargo)) { $Cargo = "cargo" }
+
+Write-Host "Building TwinAudio v$Version (Rust native win-x64 release)..." -ForegroundColor Cyan
+Push-Location $RustDir
+try {
+    & $Cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed." }
+}
+finally {
+    Pop-Location
+}
+
 if (Test-Path $PublishDir) {
     Remove-Item -Recurse -Force $PublishDir
 }
+New-Item -ItemType Directory -Force -Path $PublishDir | Out-Null
 
-dotnet publish $Proj `
-    -c Release `
-    -r win-x64 `
-    --self-contained true `
-    -p:PublishSingleFile=false `
-    -p:Version=$Version `
-    -p:AssemblyVersion="$Version.0" `
-    -p:FileVersion="$Version.0" `
-    -o $PublishDir
-
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
+$BuiltExe = Join-Path $RustDir "target\release\twinaudio.exe"
+$TargetExe = Join-Path $PublishDir "TwinAudio.exe"
+Copy-Item -Force $BuiltExe $TargetExe
 
 $IsccPaths = @(
     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -41,4 +46,4 @@ Write-Host "Building TwinAudio-Setup.exe..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed." }
 
 $SetupExe = Join-Path $Root "artifacts\installer\TwinAudio-Setup.exe"
-Write-Host "Done! Installer created at: $SetupExe" -ForegroundColor Green
+Write-Host "Done! Native Rust installer created at: $SetupExe" -ForegroundColor Green
