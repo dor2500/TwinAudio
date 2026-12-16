@@ -20,6 +20,7 @@ public sealed class AudioMirrorService : IDisposable
     public float InputPeak => _inputPeak;
     public int ActiveOutputCount => _slots.Count;
     public string? ActivePrimaryId { get; private set; }
+    public IReadOnlyList<(string DeviceId, string Reason)> LastFailedOutputs { get; private set; } = [];
 
     public event Action<bool, string?>? StateChanged;
 
@@ -73,7 +74,7 @@ public sealed class AudioMirrorService : IDisposable
             _capture = new WasapiLoopbackCapture(primaryDevice);
             var captureFormat = _capture.WaveFormat;
 
-            var failedDevices = new List<string>();
+            var failedDevices = new List<(string DeviceId, string Reason)>();
 
             foreach (var target in distinctTargets)
             {
@@ -82,7 +83,7 @@ public sealed class AudioMirrorService : IDisposable
                     var targetDevice = enumerator.GetDevice(target.DeviceId);
                     if (targetDevice.State != DeviceState.Active)
                     {
-                        failedDevices.Add(target.DeviceId);
+                        failedDevices.Add((target.DeviceId, "Device is not active"));
                         continue;
                     }
 
@@ -98,16 +99,22 @@ public sealed class AudioMirrorService : IDisposable
                     slot.Output.Play();
                     _slots[target.DeviceId] = slot;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    failedDevices.Add(target.DeviceId);
+                    failedDevices.Add((target.DeviceId, ex.Message));
                 }
             }
 
+            LastFailedOutputs = failedDevices;
+
             if (_slots.IsEmpty)
             {
+                var summary = string.Join("; ", failedDevices.Select(f => f.Reason).Distinct());
                 StopInternal(notify: false);
-                throw new InvalidOperationException("None of the selected output devices could be initialized.");
+                throw new InvalidOperationException(
+                    string.IsNullOrEmpty(summary)
+                        ? "None of the selected output devices could be initialized."
+                        : $"Could not initialize output devices: {summary}");
             }
 
             _capture.DataAvailable += (_, args) =>
@@ -119,11 +126,18 @@ public sealed class AudioMirrorService : IDisposable
 
                 foreach (var slot in _slots.Values)
                 {
-                    if (slot.Buffer.BufferedDuration.TotalMilliseconds > slot.MaxDriftMs)
+                    try
                     {
-                        slot.Buffer.ClearBuffer();
+                        if (slot.Buffer.BufferedDuration.TotalMilliseconds > slot.MaxDriftMs)
+                        {
+                            slot.Buffer.ClearBuffer();
+                        }
+                        slot.Buffer.AddSamples(args.Buffer, 0, args.BytesRecorded);
                     }
-                    slot.Buffer.AddSamples(args.Buffer, 0, args.BytesRecorded);
+                    catch
+                    {
+                        // Keep remaining outputs playing even if one buffer errors
+                    }
                 }
             };
 
@@ -156,7 +170,7 @@ public sealed class AudioMirrorService : IDisposable
         {
             DiscardOnBufferOverflow = true,
             ReadFully = true,
-            BufferDuration = TimeSpan.FromMilliseconds(Math.Max(800, effectiveLatency * 5))
+            BufferDuration = TimeSpan.FromSeconds(2)
         };
 
         var targetFormat = targetDevice.AudioClient.MixFormat;
@@ -181,7 +195,7 @@ public sealed class AudioMirrorService : IDisposable
             DeviceId = targetDevice.ID,
             Buffer = buffer,
             VolumeProvider = volumeProvider,
-            MaxDriftMs = Math.Max(effectiveLatency * 3.5, isBluetooth ? 180.0 : 90.0),
+            MaxDriftMs = Math.Max(effectiveLatency * 6.0, isBluetooth ? 300.0 : 180.0),
             Output = null!
         };
 

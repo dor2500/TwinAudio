@@ -2,6 +2,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -443,6 +446,25 @@ public partial class MainWindow : Window
             _settings.PrimaryDeviceId = primary.Id;
             SaveTargetsToSettings();
             UpdateStatusUi();
+
+            if (!silentIfMissing && _mirrorService.LastFailedOutputs.Count > 0)
+            {
+                bool he = _settings.Language == "he";
+                var failedNames = _mirrorService.LastFailedOutputs
+                    .Select(f =>
+                    {
+                        var name = AvailableDevices.FirstOrDefault(d => d.Id == f.DeviceId)?.FriendlyName ?? f.DeviceId;
+                        return $"• {name}: {f.Reason}";
+                    });
+                var msg = string.Join("\n", failedNames);
+                System.Windows.MessageBox.Show(
+                    he
+                        ? $"חלק מהתקני הפלט לא הצליחו להתחיל:\n{msg}"
+                        : $"Some output devices could not start:\n{msg}",
+                    "TwinAudio",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
@@ -773,7 +795,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void VirtualOutputButton_Click(object sender, RoutedEventArgs e)
+    private async void VirtualOutputButton_Click(object sender, RoutedEventArgs e)
     {
         bool he = _settings.Language == "he";
         var virtualDevice = AvailableDevices.FirstOrDefault(d => d.IsVirtual);
@@ -782,15 +804,15 @@ public partial class MainWindow : Window
         {
             var res = System.Windows.MessageBox.Show(
                 he
-                    ? "כדי שיופיע התקן שמע ייעודי בשם TwinAudio בתפריט הקול של Windows, יש להתקין את הדרייבר החינמי VB-Audio Virtual Cable (פעם אחת בלבד).\n\nלפתוח את דף ההורדה הרשמי?"
-                    : "To have a dedicated 'TwinAudio' output device in Windows Sound Settings, install the free VB-Audio Virtual Cable driver (one-time setup).\n\nOpen the official download page?",
+                    ? "כדי שיופיע התקן שמע בשם TwinAudio בתפריט הקול של Windows, TwinAudio תוריד ותתקין כעת את הדרייבר החינמי VB-Audio Virtual Cable (התקנה חד-פעמית, תדרוש אישור מנהל UAC).\n\nלהמשיך?"
+                    : "To add a dedicated 'TwinAudio' output device to Windows Sound Settings, TwinAudio will now download and install the free VB-Audio Virtual Cable driver (one-time setup, requires UAC admin prompt).\n\nContinue?",
                 "TwinAudio Virtual Output",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Information);
 
             if (res == MessageBoxResult.Yes)
             {
-                Process.Start(new ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true });
+                await InstallAndConfigureVirtualCableAsync();
             }
             return;
         }
@@ -816,6 +838,85 @@ public partial class MainWindow : Window
         else if (_settings.AutoSwitchDefaultDevice)
         {
             PolicyConfigService.SetDefaultPlaybackDevice(virtualDevice.Id);
+        }
+    }
+
+    private async Task InstallAndConfigureVirtualCableAsync()
+    {
+        bool he = _settings.Language == "he";
+        VirtualOutputButton.IsEnabled = false;
+        VirtualOutputButton.Content = he ? "מתקין דרייבר..." : "Installing...";
+
+        try
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "TwinAudio-VBCable");
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            Directory.CreateDirectory(tempDir);
+
+            var zipPath = Path.Combine(tempDir, "VBCABLE_Driver_Pack45.zip");
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
+            {
+                var bytes = await http.GetByteArrayAsync("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip");
+                await File.WriteAllBytesAsync(zipPath, bytes);
+            }
+
+            ZipFile.ExtractToDirectory(zipPath, tempDir, overwriteFiles: true);
+            var setupExe = Path.Combine(tempDir, "VBCABLE_Setup_x64.exe");
+            if (!File.Exists(setupExe))
+            {
+                throw new FileNotFoundException("VBCABLE_Setup_x64.exe not found in driver archive.");
+            }
+
+            var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = setupExe,
+                WorkingDirectory = tempDir,
+                Verb = "runas",
+                UseShellExecute = true
+            });
+
+            if (proc is not null)
+            {
+                await proc.WaitForExitAsync();
+            }
+
+            await Task.Delay(1500);
+            RefreshDeviceList();
+
+            var virtualDevice = AvailableDevices.FirstOrDefault(d => d.IsVirtual);
+            if (virtualDevice is not null)
+            {
+                TryRenameEndpointToTwinAudio(virtualDevice.Id);
+                RefreshDeviceList();
+                var renamed = AvailableDevices.FirstOrDefault(d => d.IsVirtual);
+                if (renamed is not null)
+                {
+                    PrimaryDeviceCombo.SelectedItem = renamed;
+                }
+            }
+            else
+            {
+                System.Windows.MessageBox.Show(
+                    he
+                        ? "התקנת הדרייבר הסתיימה. אם ההתקן עדיין לא מופיע, בצע הפעלה מחדש למחשב ולחץ שוב על רענן."
+                        : "Driver installation finished. If the virtual device does not appear yet, restart your PC and click Refresh.",
+                    "TwinAudio",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                he ? $"התקנת הדרייבר נכשלה:\n{ex.Message}" : $"Virtual driver installation failed:\n{ex.Message}",
+                "TwinAudio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            VirtualOutputButton.IsEnabled = true;
+            UpdateVirtualOutputButton();
         }
     }
 
