@@ -1,8 +1,8 @@
 <div align="center">
   <img src="docs/screenshots/twinaudio-logo.png" alt="TwinAudio Logo" width="120" />
   <h1>TwinAudio</h1>
-  <p><strong>Stream identical Windows audio simultaneously to two USB or Bluetooth headphones — plug &amp; play, low latency, zero external drivers.</strong></p>
-  <p dir="rtl"><strong>שידור שמע זהה לשני זוגות אוזניות USB או בלוטוס (Bluetooth) בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
+  <p><strong>Stream identical Windows audio simultaneously to 2, 3, or 10+ USB &amp; Bluetooth headphones or speakers — plug &amp; play, low latency, zero external drivers.</strong></p>
+  <p dir="rtl"><strong>שידור שמע זהה ל-2, 3 או 10+ אוזניות ורמקולים (USB ובלוטוס) בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
 
   <p>
     <a href="https://github.com/dor2500/TwinAudio/releases/latest">
@@ -67,9 +67,8 @@ Windows normally allows only one playback device to receive system audio at a ti
 
 | Feature / תכונה | Description / הסבר |
 |---|---|
-| **Headphones 1 & 2 Selectors** | Lists all active playback devices, prioritizing USB & Bluetooth headphones and showing their transport & format badge (e.g. `USB • 48 kHz • 2ch`, `Bluetooth • 44.1 kHz • 2ch`). |
-| **Swap Headphones (`⇅`)** | Instantly swaps Primary and Mirrored devices without stopping your workflow. |
-| **Per-Device & Per-Channel Volume (`L / R`)** | Control Master Volume, Mute, and **Left (`L`) / Right (`R`) channels independently** for **both** Headphones 1 and Headphones 2 (up to `150%` gain on Headphones 2). |
+| **Multi-Output List (`2, 3, 10+ Devices`)** | Add as many output devices as you want with **`+ Add Output`** or **`+ Add All`** (USB headphones, Bluetooth headsets, speakers, HDMI monitors) — each with its own card in a scrollable list. |
+| **Per-Device & Per-Channel Volume (`L / R`)** | Control Master Volume, Mute, and **Left (`L`) / Right (`R`) channels independently** for the Primary Source and **every** Mirrored Output (up to `150%` gain on outputs). |
 | **Live Dual VU Meters (`HP1` / `HP2`)** | Real-time peak meters confirming audio is actively captured and transmitted to both headphones. |
 | **Sync Buffer (`10–300 ms`)** | Fine-tune latency vs. stability. Default is `25 ms` for USB, and automatically adapts (`≥ 60 ms` + WASAPI event/timer fallback) for Bluetooth A2DP headphones. |
 | **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |

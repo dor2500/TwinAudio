@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -9,66 +10,18 @@ public sealed class AudioMirrorService : IDisposable
 {
     private readonly object _sync = new();
     private WasapiLoopbackCapture? _capture;
-    private WasapiOut? _output;
-    private BufferedWaveProvider? _buffer;
-    private StereoChannelVolumeSampleProvider? _volumeProvider;
-    private float _volume = 1.0f;
-    private float _leftVolume = 1.0f;
-    private float _rightVolume = 1.0f;
-    private bool _muted;
+    private readonly ConcurrentDictionary<string, MirrorOutputSlot> _slots = new();
     private int _latencyMs = 25;
     private volatile bool _isRunning;
     private volatile bool _stoppingIntentionally;
     private volatile float _inputPeak;
-    private volatile float _outputPeak;
 
     public bool IsRunning => _isRunning;
     public float InputPeak => _inputPeak;
-    public float OutputPeak => _outputPeak;
+    public int ActiveOutputCount => _slots.Count;
     public string? ActivePrimaryId { get; private set; }
-    public string? ActiveSecondaryId { get; private set; }
 
     public event Action<bool, string?>? StateChanged;
-
-    public float Volume
-    {
-        get => _volume;
-        set
-        {
-            _volume = Math.Clamp(value, 0f, 1.5f);
-            UpdateVolumeProvider();
-        }
-    }
-
-    public float LeftVolume
-    {
-        get => _leftVolume;
-        set
-        {
-            _leftVolume = Math.Clamp(value, 0f, 1f);
-            UpdateVolumeProvider();
-        }
-    }
-
-    public float RightVolume
-    {
-        get => _rightVolume;
-        set
-        {
-            _rightVolume = Math.Clamp(value, 0f, 1f);
-            UpdateVolumeProvider();
-        }
-    }
-
-    public bool IsMuted
-    {
-        get => _muted;
-        set
-        {
-            _muted = value;
-            UpdateVolumeProvider();
-        }
-    }
 
     public int LatencyMs
     {
@@ -76,13 +29,35 @@ public sealed class AudioMirrorService : IDisposable
         set => _latencyMs = Math.Clamp(value, 10, 300);
     }
 
-    public void Start(string primaryDeviceId, string secondaryDeviceId)
+    public float GetTargetPeak(string deviceId)
     {
-        if (string.IsNullOrWhiteSpace(primaryDeviceId) || string.IsNullOrWhiteSpace(secondaryDeviceId))
-            throw new ArgumentException("Both primary and secondary audio devices must be selected.");
+        return _slots.TryGetValue(deviceId, out var slot) ? slot.Peak : 0f;
+    }
 
-        if (primaryDeviceId == secondaryDeviceId)
-            throw new InvalidOperationException("Primary and secondary devices must be different.");
+    public void UpdateTargetVolume(string deviceId, float master, float left, float right, bool isMuted)
+    {
+        if (_slots.TryGetValue(deviceId, out var slot))
+        {
+            slot.VolumeProvider.MasterVolume = Math.Clamp(master, 0f, 1.5f);
+            slot.VolumeProvider.LeftVolume = Math.Clamp(left, 0f, 1f);
+            slot.VolumeProvider.RightVolume = Math.Clamp(right, 0f, 1f);
+            slot.VolumeProvider.IsMuted = isMuted;
+        }
+    }
+
+    public void Start(string primaryDeviceId, IReadOnlyList<MirrorTargetConfig> targets)
+    {
+        if (string.IsNullOrWhiteSpace(primaryDeviceId))
+            throw new ArgumentException("Primary audio device must be selected.");
+
+        var distinctTargets = targets
+            .Where(t => !string.IsNullOrWhiteSpace(t.DeviceId) && t.DeviceId != primaryDeviceId)
+            .GroupBy(t => t.DeviceId)
+            .Select(g => g.First())
+            .ToList();
+
+        if (distinctTargets.Count == 0)
+            throw new InvalidOperationException("At least one mirrored output device (different from primary) must be selected.");
 
         lock (_sync)
         {
@@ -91,70 +66,65 @@ public sealed class AudioMirrorService : IDisposable
 
             using var enumerator = new MMDeviceEnumerator();
             var primaryDevice = enumerator.GetDevice(primaryDeviceId);
-            var secondaryDevice = enumerator.GetDevice(secondaryDeviceId);
 
             if (primaryDevice.State != DeviceState.Active)
-                throw new InvalidOperationException("Primary headphones are not active.");
-
-            if (secondaryDevice.State != DeviceState.Active)
-                throw new InvalidOperationException("Secondary headphones are not active.");
+                throw new InvalidOperationException("Primary audio device is not active.");
 
             _capture = new WasapiLoopbackCapture(primaryDevice);
             var captureFormat = _capture.WaveFormat;
 
-            bool isSecondaryBluetooth =
-                DeviceWatcherService.DetectTransport(secondaryDevice) == AudioTransportType.Bluetooth;
+            var failedDevices = new List<string>();
 
-            int effectiveLatency = isSecondaryBluetooth
-                ? Math.Max(_latencyMs, 60)
-                : _latencyMs;
-
-            _buffer = new BufferedWaveProvider(captureFormat)
+            foreach (var target in distinctTargets)
             {
-                DiscardOnBufferOverflow = true,
-                ReadFully = true,
-                BufferDuration = TimeSpan.FromMilliseconds(Math.Max(800, effectiveLatency * 5))
-            };
+                try
+                {
+                    var targetDevice = enumerator.GetDevice(target.DeviceId);
+                    if (targetDevice.State != DeviceState.Active)
+                    {
+                        failedDevices.Add(target.DeviceId);
+                        continue;
+                    }
 
-            var targetFormat = secondaryDevice.AudioClient.MixFormat;
+                    var slot = CreateOutputSlot(targetDevice, target, captureFormat, _latencyMs);
+                    slot.Output.PlaybackStopped += (_, args) =>
+                    {
+                        if (!_stoppingIntentionally && args.Exception is not null)
+                        {
+                            RemoveFailedSlot(target.DeviceId, args.Exception.Message);
+                        }
+                    };
 
-            ISampleProvider pipeline = _buffer.ToSampleProvider();
-            pipeline = MatchChannels(pipeline, targetFormat.Channels);
-
-            if (pipeline.WaveFormat.SampleRate != targetFormat.SampleRate)
-            {
-                pipeline = new WdlResamplingSampleProvider(pipeline, targetFormat.SampleRate);
+                    slot.Output.Play();
+                    _slots[target.DeviceId] = slot;
+                }
+                catch
+                {
+                    failedDevices.Add(target.DeviceId);
+                }
             }
 
-            _volumeProvider = new StereoChannelVolumeSampleProvider(pipeline)
+            if (_slots.IsEmpty)
             {
-                MasterVolume = _volume,
-                LeftVolume = _leftVolume,
-                RightVolume = _rightVolume,
-                IsMuted = _muted
-            };
-
-            var meterProvider = new PeakMeterSampleProvider(_volumeProvider, peak => _outputPeak = peak);
-
-            // Some Bluetooth A2DP drivers fail with event-driven WASAPI; fall back to timer-driven mode if needed.
-            _output = InitializeOutputWithFallback(secondaryDevice, meterProvider, effectiveLatency, isSecondaryBluetooth);
-
-            var maxDriftMs = Math.Max(effectiveLatency * 3.5, isSecondaryBluetooth ? 180.0 : 90.0);
+                StopInternal(notify: false);
+                throw new InvalidOperationException("None of the selected output devices could be initialized.");
+            }
 
             _capture.DataAvailable += (_, args) =>
             {
-                var buf = _buffer;
-                if (buf is null || args.BytesRecorded <= 0)
+                if (args.BytesRecorded <= 0)
                     return;
 
                 _inputPeak = ComputeIeeeFloatPeak(args.Buffer, args.BytesRecorded);
 
-                if (buf.BufferedDuration.TotalMilliseconds > maxDriftMs)
+                foreach (var slot in _slots.Values)
                 {
-                    buf.ClearBuffer();
+                    if (slot.Buffer.BufferedDuration.TotalMilliseconds > slot.MaxDriftMs)
+                    {
+                        slot.Buffer.ClearBuffer();
+                    }
+                    slot.Buffer.AddSamples(args.Buffer, 0, args.BytesRecorded);
                 }
-
-                buf.AddSamples(args.Buffer, 0, args.BytesRecorded);
             };
 
             _capture.RecordingStopped += (_, args) =>
@@ -165,33 +135,70 @@ public sealed class AudioMirrorService : IDisposable
                 }
             };
 
-            _output.PlaybackStopped += (_, args) =>
-            {
-                if (!_stoppingIntentionally && args.Exception is not null)
-                {
-                    HandleUnexpectedStop($"Playback stopped: {args.Exception.Message}");
-                }
-            };
-
-            _output.Play();
             _capture.StartRecording();
-
             ActivePrimaryId = primaryDeviceId;
-            ActiveSecondaryId = secondaryDeviceId;
             _isRunning = true;
         }
 
         StateChanged?.Invoke(true, null);
     }
 
+    private static MirrorOutputSlot CreateOutputSlot(
+        MMDevice targetDevice,
+        MirrorTargetConfig config,
+        WaveFormat captureFormat,
+        int latencyMs)
+    {
+        bool isBluetooth = DeviceWatcherService.DetectTransport(targetDevice) == AudioTransportType.Bluetooth;
+        int effectiveLatency = isBluetooth ? Math.Max(latencyMs, 60) : latencyMs;
+
+        var buffer = new BufferedWaveProvider(captureFormat)
+        {
+            DiscardOnBufferOverflow = true,
+            ReadFully = true,
+            BufferDuration = TimeSpan.FromMilliseconds(Math.Max(800, effectiveLatency * 5))
+        };
+
+        var targetFormat = targetDevice.AudioClient.MixFormat;
+        ISampleProvider pipeline = buffer.ToSampleProvider();
+        pipeline = MatchChannels(pipeline, targetFormat.Channels);
+
+        if (pipeline.WaveFormat.SampleRate != targetFormat.SampleRate)
+        {
+            pipeline = new WdlResamplingSampleProvider(pipeline, targetFormat.SampleRate);
+        }
+
+        var volumeProvider = new StereoChannelVolumeSampleProvider(pipeline)
+        {
+            MasterVolume = Math.Clamp(config.Volume, 0f, 1.5f),
+            LeftVolume = Math.Clamp(config.LeftVolume, 0f, 1f),
+            RightVolume = Math.Clamp(config.RightVolume, 0f, 1f),
+            IsMuted = config.IsMuted
+        };
+
+        var slot = new MirrorOutputSlot
+        {
+            DeviceId = targetDevice.ID,
+            Buffer = buffer,
+            VolumeProvider = volumeProvider,
+            MaxDriftMs = Math.Max(effectiveLatency * 3.5, isBluetooth ? 180.0 : 90.0),
+            Output = null!
+        };
+
+        var meterProvider = new PeakMeterSampleProvider(volumeProvider, peak => slot.Peak = peak);
+        slot.Output = InitializeOutputWithFallback(targetDevice, meterProvider, effectiveLatency, isBluetooth);
+
+        return slot;
+    }
+
     private static WasapiOut InitializeOutputWithFallback(
-        MMDevice secondaryDevice,
+        MMDevice targetDevice,
         ISampleProvider provider,
         int latencyMs,
         bool isBluetooth)
     {
         bool preferEventSync = !isBluetooth;
-        var primaryAttempt = new WasapiOut(secondaryDevice, AudioClientShareMode.Shared, preferEventSync, latencyMs);
+        var primaryAttempt = new WasapiOut(targetDevice, AudioClientShareMode.Shared, preferEventSync, latencyMs);
         try
         {
             primaryAttempt.Init(provider);
@@ -200,9 +207,22 @@ public sealed class AudioMirrorService : IDisposable
         catch
         {
             primaryAttempt.Dispose();
-            var fallback = new WasapiOut(secondaryDevice, AudioClientShareMode.Shared, !preferEventSync, Math.Max(latencyMs, 60));
+            var fallback = new WasapiOut(targetDevice, AudioClientShareMode.Shared, !preferEventSync, Math.Max(latencyMs, 60));
             fallback.Init(provider);
             return fallback;
+        }
+    }
+
+    private void RemoveFailedSlot(string deviceId, string reason)
+    {
+        if (_slots.TryRemove(deviceId, out var slot))
+        {
+            slot.Dispose();
+        }
+
+        if (_slots.IsEmpty && _isRunning && !_stoppingIntentionally)
+        {
+            HandleUnexpectedStop($"Output stopped: {reason}");
         }
     }
 
@@ -232,7 +252,6 @@ public sealed class AudioMirrorService : IDisposable
         _stoppingIntentionally = true;
         _isRunning = false;
         _inputPeak = 0f;
-        _outputPeak = 0f;
 
         if (_capture is not null)
         {
@@ -241,32 +260,15 @@ public sealed class AudioMirrorService : IDisposable
             _capture = null;
         }
 
-        if (_output is not null)
+        foreach (var kvp in _slots)
         {
-            try { _output.Stop(); } catch { }
-            try { _output.Dispose(); } catch { }
-            _output = null;
+            kvp.Value.Dispose();
         }
-
-        _buffer?.ClearBuffer();
-        _buffer = null;
-        _volumeProvider = null;
+        _slots.Clear();
 
         if (notify)
         {
             StateChanged?.Invoke(false, null);
-        }
-    }
-
-    private void UpdateVolumeProvider()
-    {
-        var vp = _volumeProvider;
-        if (vp is not null)
-        {
-            vp.MasterVolume = _volume;
-            vp.LeftVolume = _leftVolume;
-            vp.RightVolume = _rightVolume;
-            vp.IsMuted = _muted;
         }
     }
 
@@ -304,6 +306,23 @@ public sealed class AudioMirrorService : IDisposable
     public void Dispose()
     {
         Stop();
+    }
+
+    private sealed class MirrorOutputSlot : IDisposable
+    {
+        public required string DeviceId { get; init; }
+        public required WasapiOut Output { get; set; }
+        public required BufferedWaveProvider Buffer { get; init; }
+        public required StereoChannelVolumeSampleProvider VolumeProvider { get; init; }
+        public required double MaxDriftMs { get; init; }
+        public volatile float Peak;
+
+        public void Dispose()
+        {
+            try { Output.Stop(); } catch { }
+            try { Output.Dispose(); } catch { }
+            Buffer.ClearBuffer();
+        }
     }
 
     private sealed class StereoChannelVolumeSampleProvider(ISampleProvider source) : ISampleProvider

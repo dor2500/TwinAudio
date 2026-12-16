@@ -1,9 +1,19 @@
 namespace TwinAudio.Models;
 
+public sealed class MirrorTargetConfig
+{
+    public required string DeviceId { get; set; }
+    public float Volume { get; set; } = 1.0f;
+    public float LeftVolume { get; set; } = 1.0f;
+    public float RightVolume { get; set; } = 1.0f;
+    public bool IsMuted { get; set; }
+}
+
 public sealed class AppSettings
 {
     public string? PrimaryDeviceId { get; set; }
     public string? SecondaryDeviceId { get; set; }
+    public List<MirrorTargetConfig> Targets { get; set; } = [];
 
     public float PrimaryVolume { get; set; } = 1.0f;
     public float PrimaryLeftVolume { get; set; } = 1.0f;
