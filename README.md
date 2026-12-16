@@ -19,14 +19,16 @@
 ## Screenshots / צילומי מסך
 
 <p align="center">
-  <img src="docs/screenshots/main-window.png" alt="TwinAudio Main Window (English)" width="47%" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/main-window-he.png" alt="TwinAudio Main Window (Hebrew / עברית)" width="47%" />
+  <img src="docs/screenshots/main-window.png" alt="TwinAudio Dark Mode (English)" width="32%" />
+  &nbsp;
+  <img src="docs/screenshots/main-window-light.png" alt="TwinAudio Light Mode (English)" width="32%" />
+  &nbsp;
+  <img src="docs/screenshots/main-window-he.png" alt="TwinAudio Hebrew RTL" width="32%" />
 </p>
 
-| English UI | ממשק בעברית (RTL) |
-|---|---|
-| Clean dark-mode interface with live dual VU meters, per-device format badges, and one-click mirroring. | ממשק מלא בעברית מימין לשמאל, כולל מדי עוצמה חיים, זיהוי אוטומטי של אוזניות USB ובדיקת עדכונים. |
+| Dark Mode (EN) | Light Mode (EN) | ממשק בעברית (RTL) |
+|---|---|---|
+| Sleek dark theme with live VU meters and unlimited outputs. | Clean light theme toggleable in one click (`☀️ Light` / `🌙 Dark`). | ממשק מלא בעברית מימין לשמאל, עם מצב כהה ובהיר. |
 
 ---
 
@@ -74,6 +76,7 @@ Windows normally allows only one playback device to receive system audio at a ti
 | **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |
 | **System Tray Mode** | Closing the window minimizes TwinAudio to the Windows tray with quick `Start/Stop Mirroring`, `Check for Updates`, and `Exit` controls. |
 | **Built-in GitHub Releases Updater** | Checks `dor2500/TwinAudio` releases on startup (or via the `Updates` button), downloads `TwinAudio-Setup.exe` with a progress bar, and runs a silent upgrade + automatic restart. |
+| **Dark & Light Themes (`🌙 / ☀️`)** | Switch seamlessly between Dark Mode and Light Mode in one click. |
 | **Bilingual UI (`EN` / `עברית`)** | Instant one-click switch between English and full RTL Hebrew. |
 
 ---

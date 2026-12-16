@@ -4,25 +4,46 @@
              StartupUri="Views/MainWindow.xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <!-- Theme Brushes (Default: Dark) -->
+        <SolidColorBrush x:Key="WindowBgBrush" Color="#0F172A"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#1E293B"/>
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#334155"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="TextCheckBoxBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="ControlBgBrush" Color="#0F172A"/>
+        <SolidColorBrush x:Key="SubtleBtnBgBrush" Color="#1E293B"/>
+        <SolidColorBrush x:Key="SubtleBtnHoverBrush" Color="#273549"/>
+        <SolidColorBrush x:Key="SubtleBtnPressedBrush" Color="#334155"/>
+        <SolidColorBrush x:Key="ComboHoverBrush" Color="#1E293B"/>
+        <SolidColorBrush x:Key="ComboSelectedBrush" Color="#0369A1"/>
+        <SolidColorBrush x:Key="MeterTrackBrush" Color="#0F172A"/>
+        <SolidColorBrush x:Key="AddOutputBgBrush" Color="#1E1B4B"/>
+        <SolidColorBrush x:Key="AddOutputBorderBrush" Color="#6D28D9"/>
+        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="SecondaryAccentBrush" Color="#A78BFA"/>
+        <SolidColorBrush x:Key="MuteActiveBgBrush" Color="#7F1D1D"/>
+        <SolidColorBrush x:Key="MuteActiveFgBrush" Color="#FFFFFF"/>
+
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextCheckBoxBrush}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
 
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#1E293B"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="16"/>
         </Style>
 
         <Style x:Key="SubtleButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#1E293B"/>
-            <Setter Property="Foreground" Value="#E2E8F0"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="{DynamicResource SubtleBtnBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="FontSize" Value="12"/>
@@ -40,11 +61,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#273549"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#475569"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleBtnHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#64748B"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#334155"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleBtnPressedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -89,8 +110,8 @@
         </Style>
 
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -101,10 +122,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ComboHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#0369A1"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ComboSelectedBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -113,9 +134,9 @@
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="FontSize" Value="13"/>
@@ -144,12 +165,12 @@
                                                     <ColumnDefinition Width="32"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      Data="M 0 0 L 5 5 L 10 0 Z" Fill="#94A3B8"/>
+                                                      Data="M 0 0 L 5 5 L 10 0 Z" Fill="{DynamicResource TextSecondaryBrush}"/>
                                             </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -173,8 +194,8 @@
                                       MinWidth="{TemplateBinding ActualWidth}"
                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <Border x:Name="DropDownBorder"
-                                            Background="#0F172A"
-                                            BorderBrush="#334155"
+                                            Background="{DynamicResource ControlBgBrush}"
+                                            BorderBrush="{DynamicResource CardBorderBrush}"
                                             BorderThickness="1"
                                             CornerRadius="8"
                                             Margin="0,4,0,0">

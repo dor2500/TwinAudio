@@ -38,7 +38,7 @@ $SettingsPath = Join-Path $SettingsDir "settings.json"
 New-Item -ItemType Directory -Force -Path $ScreenshotsDir | Out-Null
 New-Item -ItemType Directory -Force -Path $SettingsDir | Out-Null
 
-function Capture-AppWindow([string]$Lang, [string]$OutFile) {
+function Capture-AppWindow([string]$Lang, [string]$Theme, [string]$OutFile) {
     $settings = @{
         SecondaryVolume = 1.0
         IsSecondaryMuted = $false
@@ -48,6 +48,7 @@ function Capture-AppWindow([string]$Lang, [string]$OutFile) {
         MinimizeToTray = $false
         CheckUpdatesOnStart = $false
         Language = $Lang
+        Theme = $Theme
     } | ConvertTo-Json
     Set-Content -Path $SettingsPath -Value $settings -Encoding UTF8
 
@@ -91,5 +92,6 @@ function Capture-AppWindow([string]$Lang, [string]$OutFile) {
     Write-Host "Captured $OutFile ($width x $height)"
 }
 
-Capture-AppWindow "en" (Join-Path $ScreenshotsDir "main-window.png")
-Capture-AppWindow "he" (Join-Path $ScreenshotsDir "main-window-he.png")
+Capture-AppWindow "en" "dark" (Join-Path $ScreenshotsDir "main-window.png")
+Capture-AppWindow "en" "light" (Join-Path $ScreenshotsDir "main-window-light.png")
+Capture-AppWindow "he" "dark" (Join-Path $ScreenshotsDir "main-window-he.png")

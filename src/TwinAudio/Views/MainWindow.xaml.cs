@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         DataContext = this;
 
         _settings = _settingsService.Load();
+        App.ApplyTheme(_settings.Theme == "light");
         VersionText.Text = UpdateService.CurrentVersionString;
 
         _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
@@ -629,15 +630,18 @@ public partial class MainWindow : Window
     private void UpdatePrimaryMuteButtonText()
     {
         bool he = _settings.Language == "he";
+        var res = System.Windows.Application.Current.Resources;
         if (_settings.IsPrimaryMuted)
         {
             PrimaryMuteButton.Content = he ? "🔇 מושתק" : "🔇 Muted";
-            PrimaryMuteButton.Background = new SolidColorBrush(MediaColor.FromRgb(127, 29, 29));
+            PrimaryMuteButton.Background = (System.Windows.Media.Brush)res["MuteActiveBgBrush"];
+            PrimaryMuteButton.Foreground = (System.Windows.Media.Brush)res["MuteActiveFgBrush"];
         }
         else
         {
             PrimaryMuteButton.Content = he ? "🔊 השתק" : "🔊 Mute";
-            PrimaryMuteButton.Background = new SolidColorBrush(MediaColor.FromRgb(30, 41, 59));
+            PrimaryMuteButton.Background = (System.Windows.Media.Brush)res["SubtleBtnBgBrush"];
+            PrimaryMuteButton.Foreground = (System.Windows.Media.Brush)res["TextPrimaryBrush"];
         }
     }
 
@@ -659,6 +663,34 @@ public partial class MainWindow : Window
         _settings.MinimizeToTray = MinimizeTrayCheck.IsChecked == true;
         _settings.CheckUpdatesOnStart = CheckUpdatesCheck.IsChecked == true;
         _settingsService.Save(_settings);
+    }
+
+    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Theme = _settings.Theme == "light" ? "dark" : "light";
+        _settingsService.Save(_settings);
+        ApplyCurrentTheme();
+    }
+
+    private void ApplyCurrentTheme()
+    {
+        bool isLight = _settings.Theme == "light";
+        App.ApplyTheme(isLight);
+        UpdateThemeButtonText();
+        UpdatePrimaryMuteButtonText();
+        foreach (var target in Targets)
+        {
+            target.RefreshTheme();
+        }
+    }
+
+    private void UpdateThemeButtonText()
+    {
+        bool he = _settings.Language == "he";
+        bool isLight = _settings.Theme == "light";
+        ThemeToggleButton.Content = isLight
+            ? (he ? "🌙 כהה" : "🌙 Dark")
+            : (he ? "☀️ בהיר" : "☀️ Light");
     }
 
     private void LangToggleButton_Click(object sender, RoutedEventArgs e)
@@ -691,6 +723,7 @@ public partial class MainWindow : Window
         CheckUpdatesCheck.Content = he ? "בדוק עדכונים בהפעלה" : "Check updates on startup";
 
         ReindexTargets();
+        UpdateThemeButtonText();
         UpdatePrimaryMuteButtonText();
         UpdateStatusUi();
     }

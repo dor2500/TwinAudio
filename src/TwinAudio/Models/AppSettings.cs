@@ -31,4 +31,5 @@ public sealed class AppSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool CheckUpdatesOnStart { get; set; } = true;
     public string Language { get; set; } = "en";
+    public string Theme { get; set; } = "dark";
 }

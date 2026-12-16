@@ -109,6 +109,7 @@ public sealed class MirrorTargetViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(MuteText));
             OnPropertyChanged(nameof(MuteBackground));
+            OnPropertyChanged(nameof(MuteForeground));
         }
     }
 
@@ -134,7 +135,17 @@ public sealed class MirrorTargetViewModel : INotifyPropertyChanged
     public string LeftPercentText => $"{(int)LeftPercent}%";
     public string RightPercentText => $"{(int)RightPercent}%";
     public string MuteText => _isMuted ? (_isHebrew ? "🔇 מושתק" : "🔇 Muted") : (_isHebrew ? "🔊 השתק" : "🔊 Mute");
-    public MediaBrush MuteBackground => _isMuted ? ActiveMuteBg : NormalMuteBg;
+    public MediaBrush MuteBackground =>
+        (MediaBrush)System.Windows.Application.Current.Resources[_isMuted ? "MuteActiveBgBrush" : "SubtleBtnBgBrush"];
+
+    public MediaBrush MuteForeground =>
+        (MediaBrush)System.Windows.Application.Current.Resources[_isMuted ? "MuteActiveFgBrush" : "TextPrimaryBrush"];
+
+    public void RefreshTheme()
+    {
+        OnPropertyChanged(nameof(MuteBackground));
+        OnPropertyChanged(nameof(MuteForeground));
+    }
 
     public MirrorTargetConfig ToConfig() => new()
     {

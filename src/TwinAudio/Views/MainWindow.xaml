@@ -8,8 +8,8 @@
         MinHeight="720"
         ResizeMode="CanResizeWithGrip"
         WindowStartupLocation="CenterScreen"
-        Background="#0F172A"
-        Foreground="#F8FAFC"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         Icon="pack://application:,,,/Assets/TwinAudio.ico"
         Closing="Window_Closing">
 
@@ -33,22 +33,23 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" Margin="0,0,12,0">
+            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Margin="0,0,12,0">
                 <Image Source="pack://application:,,,/Assets/TwinAudio.ico" Width="28" Height="28"/>
             </Border>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="TwinAudio" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="8,2,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="VersionText" Text="v1.2.0" FontSize="11" Foreground="#38BDF8" FontWeight="SemiBold"/>
+                    <TextBlock Text="TwinAudio" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="8,2,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="VersionText" Text="v1.3.0" FontSize="11" Foreground="{DynamicResource PrimaryAccentBrush}" FontWeight="SemiBold"/>
                     </Border>
                 </StackPanel>
-                <TextBlock x:Name="SubtitleText" Text="Mirror audio to 2, 3, or 10+ USB &amp; Bluetooth devices simultaneously" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="SubtitleText" Text="Mirror audio to 2, 3, or 10+ USB &amp; Bluetooth devices simultaneously" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="LangToggleButton" Style="{StaticResource SubtleButtonStyle}" Content="עברית" Click="LangToggleButton_Click" Margin="0,0,8,0"/>
+                <Button x:Name="ThemeToggleButton" Style="{StaticResource SubtleButtonStyle}" Content="☀️ Light" Click="ThemeToggleButton_Click" Margin="0,0,6,0"/>
+                <Button x:Name="LangToggleButton" Style="{StaticResource SubtleButtonStyle}" Content="עברית" Click="LangToggleButton_Click" Margin="0,0,6,0"/>
                 <Button x:Name="CheckUpdateButton" Style="{StaticResource SubtleButtonStyle}" Content="Updates" Click="CheckUpdateButton_Click"/>
             </StackPanel>
         </Grid>
@@ -83,8 +84,8 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#64748B" Margin="0,0,10,0"/>
                     <StackPanel>
-                        <TextBlock x:Name="StatusTitleText" Text="Ready" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                        <TextBlock x:Name="StatusDetailText" Text="Select primary source and output devices" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+                        <TextBlock x:Name="StatusTitleText" Text="Ready" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="StatusDetailText" Text="Select primary source and output devices" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="330"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -95,12 +96,12 @@
                             <ColumnDefinition Width="32"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="SRC" FontSize="10" Foreground="#38BDF8" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Border Grid.Column="1" Height="8" CornerRadius="4" Background="#0F172A" ClipToBounds="True">
-                            <Border x:Name="InputMeterBar" HorizontalAlignment="Left" Width="0" CornerRadius="4" Background="#38BDF8"/>
+                        <TextBlock Text="SRC" FontSize="10" Foreground="{DynamicResource PrimaryAccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Height="8" CornerRadius="4" Background="{DynamicResource MeterTrackBrush}" ClipToBounds="True">
+                            <Border x:Name="InputMeterBar" HorizontalAlignment="Left" Width="0" CornerRadius="4" Background="{DynamicResource PrimaryAccentBrush}"/>
                         </Border>
                     </Grid>
-                    <TextBlock x:Name="ActiveOutputsBadge" Text="0 outputs active" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="ActiveOutputsBadge" Text="0 outputs active" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -109,8 +110,8 @@
         <Border Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,0,0,10" Padding="14,12">
             <StackPanel>
                 <Grid Margin="0,0,0,6">
-                    <TextBlock x:Name="PrimaryHeaderText" Text="🎧  Primary Source (Main Output)" FontSize="13.5" FontWeight="SemiBold" Foreground="#38BDF8"/>
-                    <TextBlock x:Name="PrimaryFormatText" Text="" HorizontalAlignment="Right" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PrimaryHeaderText" Text="🎧  Primary Source (Main Output)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryAccentBrush}"/>
+                    <TextBlock x:Name="PrimaryFormatText" Text="" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                 </Grid>
                 <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
@@ -129,9 +130,9 @@
                         <ColumnDefinition Width="44"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="PrimaryVolumeLabelText" Grid.Column="0" Text="Volume" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="PrimaryVolumeLabelText" Grid.Column="0" Text="Volume" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Slider x:Name="PrimaryVolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryVolumeSlider_ValueChanged"/>
-                    <TextBlock x:Name="PrimaryVolumePercentText" Grid.Column="2" Text="100%" FontSize="12" Foreground="#E2E8F0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                    <TextBlock x:Name="PrimaryVolumePercentText" Grid.Column="2" Text="100%" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
                     <Button x:Name="PrimaryMuteButton" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Content="🔊 Mute" Click="PrimaryMuteButton_Click" MinWidth="76"/>
                 </Grid>
 
@@ -146,13 +147,13 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="36"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryAccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <Slider x:Name="PrimaryLeftSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryChannelSlider_ValueChanged"/>
-                    <TextBlock x:Name="PrimaryLeftText" Grid.Column="2" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PrimaryLeftText" Grid.Column="2" Text="100%" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryAccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <Slider x:Name="PrimaryRightSlider" Grid.Column="5" Minimum="0" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PrimaryChannelSlider_ValueChanged"/>
-                    <TextBlock x:Name="PrimaryRightText" Grid.Column="6" Text="100%" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PrimaryRightText" Grid.Column="6" Text="100%" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
             </StackPanel>
         </Border>
@@ -163,10 +164,10 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="OutputsHeaderText" Grid.Column="0" Text="Mirrored Outputs (1)" FontSize="13" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center"/>
+            <TextBlock x:Name="OutputsHeaderText" Grid.Column="0" Text="Mirrored Outputs (1)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccentBrush}" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button x:Name="AddAllOutputsButton" Style="{StaticResource SubtleButtonStyle}" Content="+ Add All" Click="AddAllOutputsButton_Click" Margin="0,0,8,0"/>
-                <Button x:Name="AddOutputButton" Style="{StaticResource SubtleButtonStyle}" Background="#1E1B4B" BorderBrush="#6D28D9" Content="+ Add Output" Click="AddOutputButton_Click"/>
+                <Button x:Name="AddOutputButton" Style="{StaticResource SubtleButtonStyle}" Background="{DynamicResource AddOutputBgBrush}" BorderBrush="{DynamicResource AddOutputBorderBrush}" Content="+ Add Output" Click="AddOutputButton_Click"/>
             </StackPanel>
         </Grid>
 
@@ -184,11 +185,11 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center"/>
-                                    <Border Grid.Column="1" Height="6" CornerRadius="3" Background="#0F172A" VerticalAlignment="Center" Margin="6,0,8,0" ClipToBounds="True">
+                                    <TextBlock Grid.Column="0" Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccentBrush}" VerticalAlignment="Center"/>
+                                    <Border Grid.Column="1" Height="6" CornerRadius="3" Background="{DynamicResource MeterTrackBrush}" VerticalAlignment="Center" Margin="6,0,8,0" ClipToBounds="True">
                                         <Border HorizontalAlignment="Left" Width="{Binding MeterWidth}" CornerRadius="3" Background="#34D399"/>
                                     </Border>
-                                    <TextBlock Grid.Column="2" Text="{Binding FormatBadge}" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding FormatBadge}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Content="✕" Padding="7,2" FontSize="11" Click="RemoveOutputButton_Click" Tag="{Binding}"/>
                                 </Grid>
 
@@ -205,10 +206,10 @@
                                         <ColumnDefinition Width="44"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding VolumeLabel}" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="0" Text="{Binding VolumeLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                     <Slider Grid.Column="1" Minimum="0" Maximum="150" Value="{Binding VolumePercent, Mode=TwoWay}" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="TargetVolumeSlider_ValueChanged"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding VolumePercentText}" FontSize="12" Foreground="#E2E8F0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
-                                    <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Background="{Binding MuteBackground}" Content="{Binding MuteText}" Click="TargetMuteButton_Click" Tag="{Binding}" MinWidth="76"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding VolumePercentText}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                                    <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Background="{Binding MuteBackground}" Foreground="{Binding MuteForeground}" Content="{Binding MuteText}" Click="TargetMuteButton_Click" Tag="{Binding}" MinWidth="76"/>
                                 </Grid>
 
                                 <!-- L / R Channels -->
@@ -222,13 +223,13 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="36"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding LeftPercent, Mode=TwoWay}" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="TargetVolumeSlider_ValueChanged"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding LeftPercentText}" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding LeftPercentText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Grid.Column="4" Text="R" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <Slider Grid.Column="5" Minimum="0" Maximum="100" Value="{Binding RightPercent, Mode=TwoWay}" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="TargetVolumeSlider_ValueChanged"/>
-                                    <TextBlock Grid.Column="6" Text="{Binding RightPercentText}" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="6" Text="{Binding RightPercentText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -246,9 +247,9 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="54"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="LatencyLabelText" Grid.Column="0" Text="Sync Buffer" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock x:Name="LatencyLabelText" Grid.Column="0" Text="Sync Buffer" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Slider x:Name="LatencySlider" Grid.Column="1" Minimum="10" Maximum="300" Value="25" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="LatencySlider_ValueChanged"/>
-                    <TextBlock x:Name="LatencyValueText" Grid.Column="2" Text="25 ms" FontSize="12" Foreground="#38BDF8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LatencyValueText" Grid.Column="2" Text="25 ms" FontSize="12" Foreground="{DynamicResource PrimaryAccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
                 <UniformGrid Columns="2" Rows="2">
