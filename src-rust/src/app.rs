@@ -193,6 +193,7 @@ impl TwinAudioApp {
             &primary_id,
             &self.settings.targets,
             self.settings.buffer_latency_ms,
+            self.settings.sync_windows_volume,
             &transports,
         ) {
             Ok(()) => {
@@ -891,6 +892,15 @@ impl eframe::App for TwinAudioApp {
                             .changed()
                         {
                             save_settings(&self.settings);
+                        }
+                        if ui
+                            .checkbox(&mut self.settings.sync_windows_volume, "Sync Windows volume")
+                            .changed()
+                        {
+                            save_settings(&self.settings);
+                            if self.engine.is_running() {
+                                self.start_mirroring(true);
+                            }
                         }
                         if ui
                             .checkbox(&mut self.settings.check_updates_on_start, "Auto-updates")

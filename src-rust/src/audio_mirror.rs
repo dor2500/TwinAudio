@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::HeapRb;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     IAudioCaptureClient, IAudioClient, IAudioRenderClient, AUDCLNT_BUFFERFLAGS_SILENT,
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX,
@@ -49,6 +50,8 @@ pub struct AudioMirrorEngine {
     stop_flag: Arc<AtomicBool>,
     is_running: Arc<AtomicBool>,
     input_peak: Arc<AtomicU32>,
+    system_volume: Arc<AtomicU32>,
+    system_muted: Arc<AtomicBool>,
     controls: Arc<Mutex<HashMap<String, Arc<OutputControls>>>>,
     threads: Vec<JoinHandle<()>>,
     pub active_output_count: usize,
@@ -61,6 +64,8 @@ impl AudioMirrorEngine {
             stop_flag: Arc::new(AtomicBool::new(false)),
             is_running: Arc::new(AtomicBool::new(false)),
             input_peak: Arc::new(AtomicU32::new(0.0f32.to_bits())),
+            system_volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
+            system_muted: Arc::new(AtomicBool::new(false)),
             controls: Arc::new(Mutex::new(HashMap::new())),
             threads: Vec::new(),
             active_output_count: 0,
@@ -103,6 +108,7 @@ impl AudioMirrorEngine {
         primary_id: &str,
         targets: &[MirrorTargetConfig],
         latency_ms: u32,
+        sync_windows_volume: bool,
         device_transports: &HashMap<String, AudioTransportType>,
     ) -> Result<(), String> {
         self.stop();
@@ -132,6 +138,8 @@ impl AudioMirrorEngine {
         let is_running = Arc::new(AtomicBool::new(true));
         self.stop_flag = stop_flag.clone();
         self.is_running = is_running.clone();
+        self.system_volume.store(1.0f32.to_bits(), Ordering::Relaxed);
+        self.system_muted.store(false, Ordering::Relaxed);
         self.last_failed_outputs.clear();
 
         let mut producers = Vec::new();
@@ -154,6 +162,8 @@ impl AudioMirrorEngine {
             let dev_id = target.device_id.clone();
             let stop_c = stop_flag.clone();
             let ctrl_c = ctrl.clone();
+            let sys_vol_c = self.system_volume.clone();
+            let sys_mute_c = self.system_muted.clone();
 
             let handle = thread::Builder::new()
                 .name(format!("twinaudio-out-{}", producers.len()))
@@ -165,6 +175,8 @@ impl AudioMirrorEngine {
                         is_bt,
                         cons,
                         ctrl_c,
+                        sys_vol_c,
+                        sys_mute_c,
                         stop_c,
                         tx_ready,
                     );
@@ -211,6 +223,8 @@ impl AudioMirrorEngine {
         let stop_cap = stop_flag.clone();
         let running_cap = is_running.clone();
         let peak_cap = self.input_peak.clone();
+        let sys_vol_cap = self.system_volume.clone();
+        let sys_mute_cap = self.system_muted.clone();
 
         let cap_handle = thread::Builder::new()
             .name("twinaudio-capture".to_string())
@@ -219,8 +233,11 @@ impl AudioMirrorEngine {
                     primary_owned,
                     cap_rate,
                     cap_channels,
+                    sync_windows_volume,
                     producers,
                     peak_cap,
+                    sys_vol_cap,
+                    sys_mute_cap,
                     stop_cap,
                     running_cap,
                 );
@@ -268,8 +285,11 @@ fn run_capture_thread(
     device_id: String,
     _expected_rate: u32,
     _expected_channels: u16,
+    sync_windows_volume: bool,
     mut producers: Vec<ringbuf::HeapProd<f32>>,
     input_peak: Arc<AtomicU32>,
+    system_volume: Arc<AtomicU32>,
+    system_muted: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
     is_running: Arc<AtomicBool>,
 ) {
@@ -323,9 +343,27 @@ fn run_capture_thread(
             return;
         }
 
+        let endpoint_vol: Option<IAudioEndpointVolume> = if sync_windows_volume {
+            device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
+        } else {
+            None
+        };
+        let mut last_vol_poll = Instant::now() - Duration::from_secs(1);
         let mut stereo_scratch: Vec<f32> = Vec::with_capacity(4096);
 
         while !stop_flag.load(Ordering::Relaxed) {
+            if let Some(ref ev) = endpoint_vol {
+                if last_vol_poll.elapsed() >= Duration::from_millis(40) {
+                    last_vol_poll = Instant::now();
+                    if let Ok(v) = ev.GetMasterVolumeLevelScalar() {
+                        system_volume.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+                    }
+                    if let Ok(m) = ev.GetMute() {
+                        system_muted.store(m.as_bool(), Ordering::Relaxed);
+                    }
+                }
+            }
+
             let mut packet_len = capture.GetNextPacketSize().unwrap_or(0);
             if packet_len == 0 {
                 thread::sleep(Duration::from_millis(4));
@@ -405,6 +443,8 @@ fn run_output_thread(
     is_bluetooth: bool,
     mut cons: ringbuf::HeapCons<f32>,
     controls: Arc<OutputControls>,
+    system_volume: Arc<AtomicU32>,
+    system_muted: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
     tx_ready: std::sync::mpsc::Sender<Result<(), String>>,
 ) {
@@ -519,8 +559,11 @@ fn run_output_thread(
             let right_g = f32::from_bits(controls.right.load(Ordering::Relaxed));
             let muted = controls.muted.load(Ordering::Relaxed);
 
-            let gain_l = if muted { 0.0 } else { master * left_g };
-            let gain_r = if muted { 0.0 } else { master * right_g };
+            let sys_vol = f32::from_bits(system_volume.load(Ordering::Relaxed));
+            let sys_mute = system_muted.load(Ordering::Relaxed);
+
+            let gain_l = if muted || sys_mute { 0.0 } else { sys_vol * master * left_g };
+            let gain_r = if muted || sys_mute { 0.0 } else { sys_vol * master * right_g };
             let mut max_peak = 0.0f32;
             let src_frames = src_buf.len() / 2;
 
