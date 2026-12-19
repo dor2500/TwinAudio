@@ -52,12 +52,16 @@ function Capture-AppWindow([string]$Lang, [string]$Theme, [string]$OutFile) {
 
     $proc = Start-Process -FilePath $ExePath -PassThru
     $hwnd = [IntPtr]::Zero
-    for ($i = 0; $i -lt 40; $i++) {
+    $rect = New-Object WinCapture+RECT
+    for ($i = 0; $i -lt 50; $i++) {
         Start-Sleep -Milliseconds 200
         $proc.Refresh()
         if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
-            $hwnd = $proc.MainWindowHandle
-            break
+            [WinCapture]::GetWindowRect($proc.MainWindowHandle, [ref]$rect) | Out-Null
+            if (($rect.Right - $rect.Left) -gt 400) {
+                $hwnd = $proc.MainWindowHandle
+                break
+            }
         }
     }
 

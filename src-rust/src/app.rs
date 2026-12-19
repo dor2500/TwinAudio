@@ -34,6 +34,7 @@ pub struct TwinAudioApp {
     checking_updates: bool,
     installing_update: bool,
     installing_virtual: bool,
+    show_help: bool,
     last_device_poll: Instant,
     rx_bg: Receiver<BgEvent>,
     tx_bg: mpsc::Sender<BgEvent>,
@@ -56,6 +57,7 @@ impl TwinAudioApp {
             checking_updates: false,
             installing_update: false,
             installing_virtual: false,
+            show_help: false,
             last_device_poll: Instant::now(),
             rx_bg,
             tx_bg,
@@ -336,7 +338,7 @@ impl eframe::App for TwinAudioApp {
                             );
                             egui::Frame::none()
                                 .fill(palette.card_bg)
-                                .stroke(Stroke::new(1.0, palette.card_border))
+                                .stroke(Stroke::new(1.0_f32, palette.card_border))
                                 .rounding(Rounding::same(6.0))
                                 .inner_margin(Margin::symmetric(7.0, 2.0))
                                 .show(ui, |ui| {
@@ -369,7 +371,11 @@ impl eframe::App for TwinAudioApp {
                         }
 
                         let theme_label = if is_light { "🌙 Dark" } else { "☀ Light" };
-                        if ui.button(theme_label).clicked() {
+                        if ui
+                            .button(theme_label)
+                            .on_hover_text("Switch between Dark and Light themes")
+                            .clicked()
+                        {
                             self.settings.theme = if is_light {
                                 "dark".to_string()
                             } else {
@@ -377,16 +383,49 @@ impl eframe::App for TwinAudioApp {
                             };
                             save_settings(&self.settings);
                         }
+
+                        if ui
+                            .button("? Help")
+                            .on_hover_text("Show/hide quick 3-step user guide")
+                            .clicked()
+                        {
+                            self.show_help = !self.show_help;
+                        }
                     });
                 });
 
                 ui.add_space(10.0);
 
+                // Quick-Start Help Guide (toggleable)
+                if self.show_help {
+                    card_frame(&palette).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("Quick Guide — How TwinAudio Works")
+                                    .size(13.5)
+                                    .strong()
+                                    .color(palette.primary_accent),
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("✕").clicked() {
+                                    self.show_help = false;
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.label(RichText::new("1. Primary Source: Pick where Windows sends audio (or click 'Setup TwinAudio Output' once).").size(11.5).color(palette.text_primary));
+                        ui.label(RichText::new("2. Mirrored Outputs: Click '+ Add Output' or '+ Add All' for 2, 3, or 10+ USB/Bluetooth devices.").size(11.5).color(palette.text_primary));
+                        ui.label(RichText::new("3. Start Mirroring: Use your normal Windows volume slider to control all devices together!").size(11.5).color(palette.text_primary));
+                        ui.label(RichText::new("Tip: Hover over any button or slider for details. Use Sync Buffer 60-150ms for Bluetooth.").size(11.0).color(palette.text_secondary));
+                    });
+                    ui.add_space(8.0);
+                }
+
                 // Update banner
                 if let Some(rel) = self.available_release.clone() {
                     egui::Frame::none()
                         .fill(Color32::from_rgb(23, 37, 84))
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(59, 130, 246)))
+                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(59, 130, 246)))
                         .rounding(Rounding::same(10.0))
                         .inner_margin(Margin::same(10.0))
                         .show(ui, |ui| {
@@ -494,6 +533,7 @@ impl eframe::App for TwinAudioApp {
                             };
                             if ui
                                 .add_enabled(!self.installing_virtual, egui::Button::new(v_lbl))
+                                .on_hover_text("Install VB-Cable & name it 'TwinAudio' so Windows shows TwinAudio as an output device")
                                 .clicked()
                             {
                                 if let Some(vd) = vdev {
@@ -592,6 +632,17 @@ impl eframe::App for TwinAudioApp {
                         };
                         if ui.button(mute_lbl).clicked() {
                             self.settings.is_primary_muted = !self.settings.is_primary_muted;
+                            changed_pvol = true;
+                        }
+                        if ui
+                            .button("Reset")
+                            .on_hover_text("Reset Volume and L/R balance to 100%")
+                            .clicked()
+                        {
+                            self.settings.primary_volume = 1.0;
+                            self.settings.primary_left_volume = 1.0;
+                            self.settings.primary_right_volume = 1.0;
+                            self.settings.is_primary_muted = false;
                             changed_pvol = true;
                         }
                     });
@@ -711,6 +762,11 @@ impl eframe::App for TwinAudioApp {
                         for idx in 0..self.settings.targets.len() {
                             card_frame(&palette).show(ui, |ui| {
                                 let target = &mut self.settings.targets[idx];
+                                let is_same_as_primary = self
+                                    .settings
+                                    .primary_device_id
+                                    .as_deref()
+                                    == Some(target.device_id.as_str());
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(format!("Mirrored Output #{}", idx + 1))
@@ -718,6 +774,13 @@ impl eframe::App for TwinAudioApp {
                                             .strong()
                                             .color(palette.secondary_accent),
                                     );
+                                    if is_same_as_primary {
+                                        ui.label(
+                                            RichText::new("(Same as Primary - skipped)")
+                                                .size(11.0)
+                                                .color(Color32::from_rgb(245, 158, 11)),
+                                        );
+                                    }
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
@@ -797,6 +860,17 @@ impl eframe::App for TwinAudioApp {
                                         target.is_muted = !target.is_muted;
                                         t_changed = true;
                                     }
+                                    if ui
+                                        .button("Reset")
+                                        .on_hover_text("Reset Volume and L/R balance to 100%")
+                                        .clicked()
+                                    {
+                                        target.volume = 1.0;
+                                        target.left_volume = 1.0;
+                                        target.right_volume = 1.0;
+                                        target.is_muted = false;
+                                        t_changed = true;
+                                    }
                                 });
 
                                 ui.horizontal(|ui| {
@@ -863,7 +937,8 @@ impl eframe::App for TwinAudioApp {
                 // Sync & Preferences Card
                 card_frame(&palette).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Sync Buffer").size(12.0).color(palette.text_secondary));
+                        ui.label(RichText::new("Sync Buffer").size(12.0).color(palette.text_secondary))
+                            .on_hover_text("25ms for USB headphones; 60-150ms recommended when using Bluetooth");
                         let mut lat = self.settings.buffer_latency_ms as f32;
                         if ui
                             .add(egui::Slider::new(&mut lat, 10.0..=300.0).show_value(false))
@@ -889,12 +964,14 @@ impl eframe::App for TwinAudioApp {
                                 &mut self.settings.auto_switch_default_device,
                                 "Auto-switch Windows output",
                             )
+                            .on_hover_text("Automatically routes all Windows sound to Primary Source when mirroring starts")
                             .changed()
                         {
                             save_settings(&self.settings);
                         }
                         if ui
                             .checkbox(&mut self.settings.sync_windows_volume, "Sync Windows volume")
+                            .on_hover_text("Your Windows volume slider & Vol+/Vol-/Mute keys control all devices together")
                             .changed()
                         {
                             save_settings(&self.settings);

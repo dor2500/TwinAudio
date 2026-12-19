@@ -67,6 +67,7 @@ impl Default for MirrorTargetConfig {
 #[derive(Debug, Clone)]
 pub struct ReleaseInfo {
     pub tag_name: String,
+    #[allow(dead_code)]
     pub version: (u32, u32, u32),
     pub html_url: String,
     pub installer_download_url: Option<String>,
