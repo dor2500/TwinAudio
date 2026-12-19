@@ -136,10 +136,12 @@ impl AudioMirrorEngine {
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let is_running = Arc::new(AtomicBool::new(true));
+        let (init_vol, _, _, init_mute) = crate::audio_devices::get_endpoint_volume(primary_id);
         self.stop_flag = stop_flag.clone();
         self.is_running = is_running.clone();
-        self.system_volume.store(1.0f32.to_bits(), Ordering::Relaxed);
-        self.system_muted.store(false, Ordering::Relaxed);
+        self.system_volume
+            .store(init_vol.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.system_muted.store(init_mute, Ordering::Relaxed);
         self.last_failed_outputs.clear();
 
         let mut producers = Vec::new();
@@ -173,6 +175,7 @@ impl AudioMirrorEngine {
                         cap_rate,
                         latency_ms,
                         is_bt,
+                        sync_windows_volume,
                         cons,
                         ctrl_c,
                         sys_vol_c,
@@ -441,6 +444,7 @@ fn run_output_thread(
     source_rate: u32,
     latency_ms: u32,
     is_bluetooth: bool,
+    sync_windows_volume: bool,
     mut cons: ringbuf::HeapCons<f32>,
     controls: Arc<OutputControls>,
     system_volume: Arc<AtomicU32>,
@@ -513,6 +517,14 @@ fn run_output_thread(
 
         let _ = tx_ready.send(Ok(()));
 
+        let out_endpoint_vol: Option<IAudioEndpointVolume> = if sync_windows_volume {
+            device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
+        } else {
+            None
+        };
+        let mut last_applied_sys_vol: f32 = -1.0;
+        let mut last_applied_sys_mute: Option<bool> = None;
+
         let max_drift_samples = ((effective_ms as usize * 5).max(180) * source_rate as usize / 1000) * 2;
         let ratio = source_rate as f64 / target_rate as f64;
         let mut src_buf: Vec<f32> = Vec::with_capacity(4096);
@@ -562,8 +574,36 @@ fn run_output_thread(
             let sys_vol = f32::from_bits(system_volume.load(Ordering::Relaxed));
             let sys_mute = system_muted.load(Ordering::Relaxed);
 
-            let gain_l = if muted || sys_mute { 0.0 } else { sys_vol * master * left_g };
-            let gain_r = if muted || sys_mute { 0.0 } else { sys_vol * master * right_g };
+            if sync_windows_volume {
+                if let Some(ref ev) = out_endpoint_vol {
+                    if (sys_vol - last_applied_sys_vol).abs() > 0.005
+                        || last_applied_sys_mute != Some(sys_mute)
+                    {
+                        let _ = ev.SetMasterVolumeLevelScalar(sys_vol.clamp(0.0, 1.0), std::ptr::null());
+                        let _ = ev.SetMute(sys_mute, std::ptr::null());
+                        last_applied_sys_vol = sys_vol;
+                        last_applied_sys_mute = Some(sys_mute);
+                    }
+                }
+            }
+
+            // If endpoint supports hardware volume, avoid double attenuation; otherwise fall back to software scaling.
+            let sw_sys = if sync_windows_volume && out_endpoint_vol.is_none() {
+                sys_vol
+            } else {
+                1.0
+            };
+
+            let gain_l = if muted || (sync_windows_volume && sys_mute) {
+                0.0
+            } else {
+                sw_sys * master * left_g
+            };
+            let gain_r = if muted || (sync_windows_volume && sys_mute) {
+                0.0
+            } else {
+                sw_sys * master * right_g
+            };
             let mut max_peak = 0.0f32;
             let src_frames = src_buf.len() / 2;
 
