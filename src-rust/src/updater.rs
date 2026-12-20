@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::models::ReleaseInfo;
 
-pub const CURRENT_VERSION: (u32, u32, u32) = (3, 1, 0);
-pub const CURRENT_VERSION_STR: &str = "v3.1.0";
+pub const CURRENT_VERSION: (u32, u32, u32) = (3, 1, 1);
+pub const CURRENT_VERSION_STR: &str = "v3.1.1";
 pub const REPO_OWNER: &str = "dor2500";
 pub const REPO_NAME: &str = "TwinAudio";
 
@@ -75,37 +75,49 @@ pub fn download_and_run_installer(release: &ReleaseInfo) -> Result<(), String> {
         return Ok(());
     };
 
-    let file_name = release
-        .installer_file_name
-        .as_deref()
-        .unwrap_or("TwinAudio-Setup.exe");
-    let dest_path = std::env::temp_dir().join(file_name);
+    let dest_path = std::env::temp_dir().join(format!("TwinAudio-Setup-{}.exe", release.tag_name));
 
     let resp = ureq::get(url)
-        .set("User-Agent", "TwinAudio-Rust/2.0")
+        .set("User-Agent", "TwinAudio-Rust/3.1")
         .call()
         .map_err(|e| format!("Download failed: {e}"))?;
 
-    let mut reader = resp.into_reader();
-    let mut file = File::create(&dest_path).map_err(|e| format!("File create failed: {e}"))?;
-    let mut buf = [0u8; 65536];
-    loop {
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| format!("Read error: {e}"))?;
-        if n == 0 {
-            break;
+    {
+        let mut reader = resp.into_reader();
+        let mut file = File::create(&dest_path).map_err(|e| format!("File create failed: {e}"))?;
+        let mut buf = [0u8; 65536];
+        loop {
+            let n = reader
+                .read(&mut buf)
+                .map_err(|e| format!("Read error: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n])
+                .map_err(|e| format!("Write error: {e}"))?;
         }
-        file.write_all(&buf[..n])
-            .map_err(|e| format!("Write error: {e}"))?;
+        file.flush().map_err(|e| format!("Flush error: {e}"))?;
     }
 
-    Command::new(&dest_path)
-        .args(["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"])
-        .spawn()
-        .map_err(|e| format!("Failed to launch installer: {e}"))?;
+    // Brief retry loop in case Windows Defender scans the newly downloaded executable
+    let mut last_err = None;
+    for _ in 0..6 {
+        match Command::new(&dest_path)
+            .args(["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"])
+            .spawn()
+        {
+            Ok(_) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+    }
 
-    Ok(())
+    Err(format!(
+        "Failed to launch installer: {}",
+        last_err.map(|e| e.to_string()).unwrap_or_default()
+    ))
 }
 
 fn parse_semver(tag: &str) -> Option<(u32, u32, u32)> {
