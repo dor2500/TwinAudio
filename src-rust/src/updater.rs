@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::models::ReleaseInfo;
 
-pub const CURRENT_VERSION: (u32, u32, u32) = (3, 2, 0);
-pub const CURRENT_VERSION_STR: &str = "v3.2.0";
+pub const CURRENT_VERSION: (u32, u32, u32) = (3, 2, 1);
+pub const CURRENT_VERSION_STR: &str = "v3.2.1";
 pub const REPO_OWNER: &str = "dor2500";
 pub const REPO_NAME: &str = "TwinAudio";
 
