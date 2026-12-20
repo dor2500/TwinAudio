@@ -14,6 +14,7 @@ use windows::Win32::Media::Audio::{
 use windows::Win32::System::Com::{CoTaskMemFree, CLSCTX_ALL};
 
 use crate::audio_devices::{ensure_com_init, get_device_by_id};
+use crate::eq::EqProcessor;
 use crate::models::{AudioTransportType, MirrorTargetConfig};
 
 struct OutputControls {
@@ -22,6 +23,8 @@ struct OutputControls {
     right: AtomicU32,
     muted: AtomicBool,
     peak: AtomicU32,
+    eq_enabled: AtomicBool,
+    eq_bands: [AtomicU32; 5],
 }
 
 impl OutputControls {
@@ -32,6 +35,14 @@ impl OutputControls {
             right: AtomicU32::new(cfg.right_volume.clamp(0.0, 1.0).to_bits()),
             muted: AtomicBool::new(cfg.is_muted),
             peak: AtomicU32::new(0.0f32.to_bits()),
+            eq_enabled: AtomicBool::new(cfg.eq_enabled),
+            eq_bands: [
+                AtomicU32::new(cfg.eq_bands[0].clamp(-12.0, 12.0).to_bits()),
+                AtomicU32::new(cfg.eq_bands[1].clamp(-12.0, 12.0).to_bits()),
+                AtomicU32::new(cfg.eq_bands[2].clamp(-12.0, 12.0).to_bits()),
+                AtomicU32::new(cfg.eq_bands[3].clamp(-12.0, 12.0).to_bits()),
+                AtomicU32::new(cfg.eq_bands[4].clamp(-12.0, 12.0).to_bits()),
+            ],
         }
     }
 
@@ -43,6 +54,13 @@ impl OutputControls {
         self.right
             .store(right.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
         self.muted.store(muted, Ordering::Relaxed);
+    }
+
+    fn update_eq(&self, enabled: bool, bands: [f32; 5]) {
+        self.eq_enabled.store(enabled, Ordering::Relaxed);
+        for i in 0..5 {
+            self.eq_bands[i].store(bands[i].clamp(-12.0, 12.0).to_bits(), Ordering::Relaxed);
+        }
     }
 }
 
@@ -100,6 +118,13 @@ impl AudioMirrorEngine {
         let guard = self.controls.lock().unwrap();
         if let Some(ctrl) = guard.get(device_id) {
             ctrl.update(master, left, right, muted);
+        }
+    }
+
+    pub fn update_target_eq(&self, device_id: &str, enabled: bool, bands: [f32; 5]) {
+        let guard = self.controls.lock().unwrap();
+        if let Some(ctrl) = guard.get(device_id) {
+            ctrl.update_eq(enabled, bands);
         }
     }
 
@@ -530,6 +555,7 @@ fn run_output_thread(
         let mut src_buf: Vec<f32> = Vec::with_capacity(4096);
         let mut prev_l = 0.0f32;
         let mut prev_r = 0.0f32;
+        let mut eq = EqProcessor::new(target_rate);
 
         while !stop_flag.load(Ordering::Relaxed) {
             let padding = client.GetCurrentPadding().unwrap_or(0);
@@ -604,6 +630,17 @@ fn run_output_thread(
             } else {
                 sw_sys * master * right_g
             };
+
+            let eq_on = controls.eq_enabled.load(Ordering::Relaxed);
+            let eq_gains = [
+                f32::from_bits(controls.eq_bands[0].load(Ordering::Relaxed)),
+                f32::from_bits(controls.eq_bands[1].load(Ordering::Relaxed)),
+                f32::from_bits(controls.eq_bands[2].load(Ordering::Relaxed)),
+                f32::from_bits(controls.eq_bands[3].load(Ordering::Relaxed)),
+                f32::from_bits(controls.eq_bands[4].load(Ordering::Relaxed)),
+            ];
+            eq.update_gains(eq_on, eq_gains);
+
             let mut max_peak = 0.0f32;
             let src_frames = src_buf.len() / 2;
 
@@ -642,8 +679,9 @@ fn run_output_thread(
                     (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
                 };
 
-                let out_l = l * gain_l;
-                let out_r = r * gain_r;
+                let (eq_l, eq_r) = eq.process_stereo(l, r);
+                let out_l = eq_l * gain_l;
+                let out_r = eq_r * gain_r;
                 max_peak = max_peak.max(out_l.abs()).max(out_r.abs());
 
                 if bits == 32 {

@@ -44,12 +44,15 @@ impl AudioDeviceInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MirrorTargetConfig {
     pub device_id: String,
     pub volume: f32,
     pub left_volume: f32,
     pub right_volume: f32,
     pub is_muted: bool,
+    pub eq_enabled: bool,
+    pub eq_bands: [f32; 5],
 }
 
 impl Default for MirrorTargetConfig {
@@ -60,6 +63,8 @@ impl Default for MirrorTargetConfig {
             left_volume: 1.0,
             right_volume: 1.0,
             is_muted: false,
+            eq_enabled: false,
+            eq_bands: [0.0; 5],
         }
     }
 }

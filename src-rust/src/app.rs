@@ -11,6 +11,7 @@ use crate::audio_devices::{
     get_default_playback_device_id, get_endpoint_volume, get_playback_devices, set_endpoint_volume,
 };
 use crate::audio_mirror::AudioMirrorEngine;
+use crate::eq::{EQ_LABELS, EQ_PRESETS};
 use crate::models::{AudioDeviceInfo, AudioTransportType, MirrorTargetConfig, ReleaseInfo};
 use crate::policy_config::set_default_playback_device;
 use crate::settings::{load_settings, save_settings, AppSettings};
@@ -37,6 +38,7 @@ pub struct TwinAudioApp {
     engine: AudioMirrorEngine,
     active_tab: ActiveTab,
     expanded_balance: HashSet<String>,
+    expanded_eq: HashSet<String>,
     primary_balance_open: bool,
     previous_default_id: Option<String>,
     status_message: Option<String>,
@@ -62,6 +64,7 @@ impl TwinAudioApp {
             engine: AudioMirrorEngine::new(),
             active_tab: ActiveTab::Devices,
             expanded_balance: HashSet::new(),
+            expanded_eq: HashSet::new(),
             primary_balance_open: false,
             previous_default_id: None,
             status_message: None,
@@ -880,6 +883,20 @@ impl TwinAudioApp {
                                     self.expanded_balance.insert(target.device_id.clone());
                                 }
                             }
+
+                            let eq_open = self.expanded_eq.contains(&target.device_id);
+                            let eq_lbl = if target.eq_enabled { "🎚 EQ ●" } else { "🎚 EQ" };
+                            if ui
+                                .selectable_label(eq_open, eq_lbl)
+                                .on_hover_text("Customize 5-band Equalizer (Bass / Mids / Treble) for this device")
+                                .clicked()
+                            {
+                                if eq_open {
+                                    self.expanded_eq.remove(&target.device_id);
+                                } else {
+                                    self.expanded_eq.insert(target.device_id.clone());
+                                }
+                            }
                         });
 
                         if self.expanded_balance.contains(&target.device_id) {
@@ -931,6 +948,68 @@ impl TwinAudioApp {
                                 target.is_muted,
                             );
                             save_needed = true;
+                        }
+
+                        if self.expanded_eq.contains(&target.device_id) {
+                            ui.add_space(6.0);
+                            let mut eq_changed = false;
+                            egui::Frame::none()
+                                .fill(p.window_bg)
+                                .stroke(Stroke::new(1.0_f32, p.card_border))
+                                .rounding(Rounding::same(8.0))
+                                .inner_margin(Margin::same(10.0))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        if ui.checkbox(&mut target.eq_enabled, "Enable EQ").changed() {
+                                            eq_changed = true;
+                                        }
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            for &(pname, pbands) in EQ_PRESETS.iter().rev() {
+                                                if ui.small_button(pname).clicked() {
+                                                    target.eq_bands = pbands;
+                                                    target.eq_enabled = pname != "Flat";
+                                                    eq_changed = true;
+                                                }
+                                            }
+                                        });
+                                    });
+                                    ui.add_space(4.0);
+                                    for b in 0..5 {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(format!("{:<11}", EQ_LABELS[b]))
+                                                    .size(11.5)
+                                                    .color(p.text_secondary),
+                                            );
+                                            if ui
+                                                .add(
+                                                    egui::Slider::new(&mut target.eq_bands[b], -12.0..=12.0)
+                                                        .step_by(0.5)
+                                                        .show_value(false),
+                                                )
+                                                .changed()
+                                            {
+                                                target.eq_enabled = true;
+                                                eq_changed = true;
+                                            }
+                                            ui.label(
+                                                RichText::new(format!("{:+.1} dB", target.eq_bands[b]))
+                                                    .size(11.0)
+                                                    .strong()
+                                                    .color(p.secondary_accent),
+                                            );
+                                        });
+                                    }
+                                });
+
+                            if eq_changed {
+                                self.engine.update_target_eq(
+                                    &target.device_id,
+                                    target.eq_enabled,
+                                    target.eq_bands,
+                                );
+                                save_needed = true;
+                            }
                         }
                     });
                     ui.add_space(8.0);

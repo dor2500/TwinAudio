@@ -3,6 +3,7 @@
 mod app;
 mod audio_devices;
 mod audio_mirror;
+mod eq;
 mod models;
 mod policy_config;
 mod settings;
