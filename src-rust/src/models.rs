@@ -51,6 +51,7 @@ pub struct MirrorTargetConfig {
     pub left_volume: f32,
     pub right_volume: f32,
     pub is_muted: bool,
+    pub delay_ms: u32,
     pub eq_enabled: bool,
     pub eq_bands: [f32; 5],
 }
@@ -63,6 +64,7 @@ impl Default for MirrorTargetConfig {
             left_volume: 1.0,
             right_volume: 1.0,
             is_muted: false,
+            delay_ms: 0,
             eq_enabled: false,
             eq_bands: [0.0; 5],
         }
@@ -76,5 +78,6 @@ pub struct ReleaseInfo {
     pub version: (u32, u32, u32),
     pub html_url: String,
     pub installer_download_url: Option<String>,
+    #[allow(dead_code)]
     pub installer_file_name: Option<String>,
 }

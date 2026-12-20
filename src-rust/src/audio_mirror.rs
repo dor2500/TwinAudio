@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -23,6 +23,7 @@ struct OutputControls {
     right: AtomicU32,
     muted: AtomicBool,
     peak: AtomicU32,
+    delay_ms: AtomicU32,
     eq_enabled: AtomicBool,
     eq_bands: [AtomicU32; 5],
 }
@@ -35,6 +36,7 @@ impl OutputControls {
             right: AtomicU32::new(cfg.right_volume.clamp(0.0, 1.0).to_bits()),
             muted: AtomicBool::new(cfg.is_muted),
             peak: AtomicU32::new(0.0f32.to_bits()),
+            delay_ms: AtomicU32::new(cfg.delay_ms.min(300)),
             eq_enabled: AtomicBool::new(cfg.eq_enabled),
             eq_bands: [
                 AtomicU32::new(cfg.eq_bands[0].clamp(-12.0, 12.0).to_bits()),
@@ -125,6 +127,13 @@ impl AudioMirrorEngine {
         let guard = self.controls.lock().unwrap();
         if let Some(ctrl) = guard.get(device_id) {
             ctrl.update_eq(enabled, bands);
+        }
+    }
+
+    pub fn update_target_delay(&self, device_id: &str, delay_ms: u32) {
+        let guard = self.controls.lock().unwrap();
+        if let Some(ctrl) = guard.get(device_id) {
+            ctrl.delay_ms.store(delay_ms.min(300), Ordering::Relaxed);
         }
     }
 
@@ -394,7 +403,7 @@ fn run_capture_thread(
 
             let mut packet_len = capture.GetNextPacketSize().unwrap_or(0);
             if packet_len == 0 {
-                thread::sleep(Duration::from_millis(4));
+                thread::sleep(Duration::from_millis(2));
                 continue;
             }
 
@@ -508,9 +517,9 @@ fn run_output_thread(
         let effective_ms = if is_bluetooth {
             latency_ms.max(60)
         } else {
-            latency_ms.max(15)
+            latency_ms.max(10)
         };
-        let hns_buffer = (effective_ms as i64 * 2).max(50) * 10_000;
+        let hns_buffer = (effective_ms as i64).max(20) * 10_000;
 
         if let Err(e) = client.Initialize(
             AUDCLNT_SHAREMODE_SHARED,
@@ -550,18 +559,19 @@ fn run_output_thread(
         let mut last_applied_sys_vol: f32 = -1.0;
         let mut last_applied_sys_mute: Option<bool> = None;
 
-        let max_drift_samples = ((effective_ms as usize * 5).max(180) * source_rate as usize / 1000) * 2;
+        let max_drift_samples = ((effective_ms as usize * 2).max(40) * source_rate as usize / 1000) * 2;
         let ratio = source_rate as f64 / target_rate as f64;
         let mut src_buf: Vec<f32> = Vec::with_capacity(4096);
         let mut prev_l = 0.0f32;
         let mut prev_r = 0.0f32;
         let mut eq = EqProcessor::new(target_rate);
+        let mut delay_line: VecDeque<f32> = VecDeque::with_capacity(32768);
 
         while !stop_flag.load(Ordering::Relaxed) {
             let padding = client.GetCurrentPadding().unwrap_or(0);
             let available_frames = buffer_frames.saturating_sub(padding) as usize;
-            if available_frames < 64 {
-                thread::sleep(Duration::from_millis(4));
+            if available_frames < 32 {
+                thread::sleep(Duration::from_millis(2));
                 continue;
             }
 
@@ -641,6 +651,8 @@ fn run_output_thread(
             ];
             eq.update_gains(eq_on, eq_gains);
 
+            let delay_ms = controls.delay_ms.load(Ordering::Relaxed) as usize;
+            let target_delay_samples = (delay_ms * target_rate as usize / 1000) * 2;
             let mut max_peak = 0.0f32;
             let src_frames = src_buf.len() / 2;
 
@@ -680,8 +692,28 @@ fn run_output_thread(
                 };
 
                 let (eq_l, eq_r) = eq.process_stereo(l, r);
-                let out_l = eq_l * gain_l;
-                let out_r = eq_r * gain_r;
+                let (delayed_l, delayed_r) = if target_delay_samples == 0 {
+                    if !delay_line.is_empty() {
+                        delay_line.clear();
+                    }
+                    (eq_l, eq_r)
+                } else {
+                    delay_line.push_back(eq_l);
+                    delay_line.push_back(eq_r);
+                    while delay_line.len() > target_delay_samples + 2 {
+                        let _ = delay_line.pop_front();
+                        let _ = delay_line.pop_front();
+                    }
+                    if delay_line.len() >= target_delay_samples {
+                        let dl = delay_line.pop_front().unwrap_or(0.0);
+                        let dr = delay_line.pop_front().unwrap_or(0.0);
+                        (dl, dr)
+                    } else {
+                        (0.0, 0.0)
+                    }
+                };
+                let out_l = delayed_l * gain_l;
+                let out_r = delayed_r * gain_r;
                 max_peak = max_peak.max(out_l.abs()).max(out_r.abs());
 
                 if bits == 32 {

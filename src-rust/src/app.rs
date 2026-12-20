@@ -873,8 +873,8 @@ impl TwinAudioApp {
 
                             let bal_open = self.expanded_balance.contains(&target.device_id);
                             if ui
-                                .selectable_label(bal_open, "⚖ L/R")
-                                .on_hover_text("Adjust Left / Right channel balance")
+                                .selectable_label(bal_open, "⚖ L/R & Sync")
+                                .on_hover_text("Adjust Left/Right balance and Sync Delay (ms) to eliminate delay between devices")
                                 .clicked()
                             {
                                 if bal_open {
@@ -933,9 +933,35 @@ impl TwinAudioApp {
                                     target.volume = 1.0;
                                     target.left_volume = 1.0;
                                     target.right_volume = 1.0;
+                                    target.delay_ms = 0;
                                     target.is_muted = false;
+                                    self.engine.update_target_delay(&target.device_id, 0);
                                     t_changed = true;
                                 }
+                            });
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new("Sync Delay")
+                                        .size(11.5)
+                                        .color(p.text_secondary),
+                                );
+                                let mut d_ms = target.delay_ms as f32;
+                                if ui
+                                    .add(egui::Slider::new(&mut d_ms, 0.0..=300.0).show_value(false))
+                                    .on_hover_text("Add delay (ms) to this device if it plays earlier than another device (e.g. USB + Bluetooth)")
+                                    .changed()
+                                {
+                                    target.delay_ms = d_ms.round() as u32;
+                                    self.engine.update_target_delay(&target.device_id, target.delay_ms);
+                                    save_needed = true;
+                                }
+                                ui.label(
+                                    RichText::new(format!("{} ms", target.delay_ms))
+                                        .size(11.5)
+                                        .strong()
+                                        .color(p.primary_accent),
+                                );
                             });
                         }
 
