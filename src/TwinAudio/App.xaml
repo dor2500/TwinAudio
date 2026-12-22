@@ -5,13 +5,13 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <!-- Theme Brushes (Default: Dark) -->
-        <SolidColorBrush x:Key="WindowBgBrush" Color="#0F172A"/>
-        <SolidColorBrush x:Key="CardBgBrush" Color="#1E293B"/>
-        <SolidColorBrush x:Key="CardBorderBrush" Color="#334155"/>
+        <SolidColorBrush x:Key="WindowBgBrush" Color="#0B1120"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#151F30"/>
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#27364B"/>
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
         <SolidColorBrush x:Key="TextCheckBoxBrush" Color="#CBD5E1"/>
-        <SolidColorBrush x:Key="ControlBgBrush" Color="#0F172A"/>
+        <SolidColorBrush x:Key="ControlBgBrush" Color="#101A2A"/>
         <SolidColorBrush x:Key="SubtleBtnBgBrush" Color="#1E293B"/>
         <SolidColorBrush x:Key="SubtleBtnHoverBrush" Color="#273549"/>
         <SolidColorBrush x:Key="SubtleBtnPressedBrush" Color="#334155"/>
@@ -20,7 +20,7 @@
         <SolidColorBrush x:Key="MeterTrackBrush" Color="#0F172A"/>
         <SolidColorBrush x:Key="AddOutputBgBrush" Color="#1E1B4B"/>
         <SolidColorBrush x:Key="AddOutputBorderBrush" Color="#6D28D9"/>
-        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#22D3EE"/>
         <SolidColorBrush x:Key="SecondaryAccentBrush" Color="#A78BFA"/>
         <SolidColorBrush x:Key="MuteActiveBgBrush" Color="#7F1D1D"/>
         <SolidColorBrush x:Key="MuteActiveFgBrush" Color="#FFFFFF"/>

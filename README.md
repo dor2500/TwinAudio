@@ -1,6 +1,7 @@
 <div align="center">
   <img src="docs/screenshots/twinaudio-logo.png" alt="TwinAudio Logo" width="120" />
   <h1>TwinAudio</h1>
+  <p><a href="https://dor2500.github.io/TwinAudio/">Visit the TwinAudio website</a></p>
   <p><strong>Stream identical Windows audio simultaneously to 2, 3, or 10+ USB &amp; Bluetooth headphones or speakers — plug &amp; play, low latency, zero external drivers.</strong></p>
   <p dir="rtl"><strong>שידור שמע זהה ל-2, 3 או 10+ אוזניות ורמקולים (USB ובלוטוס) בו-זמנית ב-Windows — חבר והפעל, השהיה נמוכה, ללא דרייברים חיצוניים.</strong></p>
 
