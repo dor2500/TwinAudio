@@ -25,8 +25,8 @@ fn load_app_icon() -> Option<egui::IconData> {
 
 fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([620.0, 760.0])
-        .with_min_inner_size([560.0, 660.0]);
+        .with_inner_size([1040.0, 780.0])
+        .with_min_inner_size([860.0, 650.0]);
 
     if let Some(icon) = load_app_icon() {
         viewport = viewport.with_icon(icon);

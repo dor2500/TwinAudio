@@ -3,9 +3,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{
-    self, Color32, Margin, RichText, Rounding, Stroke, Vec2,
-};
+use eframe::egui::{self, Color32, Margin, RichText, Rounding, Stroke, Vec2};
 
 use crate::audio_devices::{
     get_default_playback_device_id, get_endpoint_volume, get_playback_devices, set_endpoint_volume,
@@ -292,8 +290,9 @@ impl TwinAudioApp {
                     match res {
                         Ok(()) => {
                             let devs = get_playback_devices();
-                            if let Some(vdev) =
-                                devs.iter().find(|d| d.transport == AudioTransportType::Virtual)
+                            if let Some(vdev) = devs
+                                .iter()
+                                .find(|d| d.transport == AudioTransportType::Virtual)
                             {
                                 let _ = rename_endpoint_to_twinaudio(&vdev.id);
                             }
@@ -317,118 +316,215 @@ impl TwinAudioApp {
     }
 
     fn render_header(&mut self, ui: &mut egui::Ui, p: &ThemePalette) {
+        let he = self.settings.language == "he";
+        let (title, subtitle) = match self.active_tab {
+            ActiveTab::Devices => (
+                tr(he, "Audio devices", "התקני שמע"),
+                tr(
+                    he,
+                    "Choose where sound comes from and where it goes.",
+                    "בוחרים מאיפה השמע מגיע ולאן הוא נשלח.",
+                ),
+            ),
+            ActiveTab::Settings => (
+                tr(he, "Preferences", "העדפות"),
+                tr(
+                    he,
+                    "Tune synchronization and Windows behavior.",
+                    "מכוונים סנכרון ואופן פעולה ב־Windows.",
+                ),
+            ),
+            ActiveTab::Guide => (
+                tr(he, "Quick guide", "מדריך מהיר"),
+                tr(
+                    he,
+                    "Three steps to shared listening.",
+                    "שלושה צעדים להאזנה משותפת.",
+                ),
+            ),
+        };
+
         ui.horizontal(|ui| {
-            // App Title + Live Status Pill
             ui.vertical(|ui| {
-                ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(title)
+                        .size(25.0)
+                        .strong()
+                        .color(p.text_primary),
+                );
+                ui.label(RichText::new(subtitle).size(13.0).color(p.text_secondary));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let running = self.engine.is_running();
+                let badge = if running {
+                    if he {
+                        rtl_visual(&format!("●  משדר · {}", self.engine.active_output_count))
+                    } else {
+                        format!("●  Sending · {}", self.engine.active_output_count)
+                    }
+                } else {
+                    format!("○  {}", tr(he, "Ready", "מוכן"))
+                };
+                let color = if running { p.success } else { p.text_secondary };
+                pill_badge(ui, &badge, p.card_bg, color, p.card_border);
+                ui.add_space(8.0);
+                pill_badge(
+                    ui,
+                    CURRENT_VERSION_STR,
+                    p.card_bg,
+                    p.primary_accent,
+                    p.card_border,
+                );
+            });
+        });
+        ui.add_space(17.0);
+    }
+
+    fn render_sidebar(&mut self, ctx: &egui::Context, p: &ThemePalette) {
+        let he = self.settings.language == "he";
+        egui::SidePanel::new(
+            if he {
+                egui::panel::Side::Right
+            } else {
+                egui::panel::Side::Left
+            },
+            "navigation",
+        )
+        .exact_width(218.0)
+        .resizable(false)
+        .frame(
+            egui::Frame::none()
+                .fill(p.sidebar_bg)
+                .inner_margin(Margin::same(18.0)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                egui::Frame::none()
+                    .fill(p.primary_accent)
+                    .rounding(Rounding::same(11.0))
+                    .inner_margin(Margin::symmetric(10.0, 7.0))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("TA").size(16.0).strong().color(p.brand_ink));
+                    });
+                ui.vertical(|ui| {
                     ui.label(
                         RichText::new("TwinAudio")
-                            .size(22.0)
+                            .size(18.0)
                             .strong()
                             .color(p.text_primary),
                     );
-                    pill_badge(ui, CURRENT_VERSION_STR, p.card_bg, p.primary_accent, p.card_border);
-
-                    let running = self.engine.is_running();
-                    if running {
-                        pill_badge(
-                            ui,
-                            &format!("● Live ({})", self.engine.active_output_count),
-                            Color32::from_rgba_unmultiplied(16, 185, 129, 30),
-                            Color32::from_rgb(16, 185, 129),
-                            Color32::from_rgb(16, 185, 129),
-                        );
-                    }
+                    ui.label(
+                            RichText::new(tr(he, "LISTEN TOGETHER", "מקשיבים יחד"))
+                            .size(9.0)
+                            .strong()
+                            .color(p.text_secondary),
+                    );
                 });
-                ui.label(
-                    RichText::new("Play identical audio on 2, 3, or 10+ headphones & speakers")
-                        .size(12.0)
-                        .color(p.text_secondary),
-                );
             });
 
-            // Right-side quick actions
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let is_light = self.settings.theme == "light";
-                let theme_lbl = if is_light { "🌙 Dark" } else { "☀ Light" };
-                if ui
-                    .button(theme_lbl)
-                    .on_hover_text("Switch between Dark and Light theme")
-                    .clicked()
-                {
-                    self.settings.theme = if is_light {
-                        "dark".to_string()
-                    } else {
-                        "light".to_string()
-                    };
-                    save_settings(&self.settings);
-                }
-
-                let upd_lbl = if self.checking_updates {
-                    "Checking..."
-                } else if self.available_release.is_some() {
-                    "Update Ready!"
+            ui.add_space(31.0);
+            ui.label(
+                RichText::new(tr(he, "YOUR SPACE", "המרחב שלך"))
+                    .size(10.0)
+                    .strong()
+                    .color(p.text_secondary),
+            );
+            ui.add_space(9.0);
+            for (tab, icon, en, heb) in [
+                (ActiveTab::Devices, "◉", "Audio devices", "התקני שמע"),
+                (ActiveTab::Settings, "⚙", "Preferences", "העדפות"),
+                (ActiveTab::Guide, "◇", "Quick guide", "מדריך מהיר"),
+            ] {
+                let selected = self.active_tab == tab;
+                let fill = if selected {
+                    p.nav_selected
                 } else {
-                    "Updates"
+                    Color32::TRANSPARENT
+                };
+                let fg = if selected {
+                    p.text_primary
+                } else {
+                    p.text_secondary
+                };
+                let response = ui.add_sized(
+                    [ui.available_width(), 42.0],
+                    egui::Button::new(
+                        RichText::new(format!("{icon}    {}", tr(he, en, heb)))
+                            .size(13.0)
+                            .strong()
+                            .color(fg),
+                    )
+                    .fill(fill)
+                    .stroke(if selected {
+                        Stroke::new(1.0_f32, p.nav_border)
+                    } else {
+                        Stroke::NONE
+                    })
+                    .rounding(Rounding::same(9.0)),
+                );
+                if response.clicked() {
+                    self.active_tab = tab;
+                }
+                ui.add_space(3.0);
+            }
+
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                ui.separator();
+                ui.add_space(8.0);
+                let theme_label = if self.settings.theme == "light" {
+                    tr(he, "☾  Dark appearance", "☾  מראה כהה")
+                } else {
+                    tr(he, "☼  Light appearance", "☼  מראה בהיר")
                 };
                 if ui
-                    .add_enabled(!self.checking_updates, egui::Button::new(upd_lbl))
-                    .on_hover_text("Check GitHub Releases for a newer version")
+                    .add_sized([ui.available_width(), 36.0], egui::Button::new(theme_label))
+                    .clicked()
+                {
+                    self.settings.theme = if self.settings.theme == "light" {
+                        "dark"
+                    } else {
+                        "light"
+                    }
+                    .to_string();
+                    save_settings(&self.settings);
+                }
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 36.0],
+                        egui::Button::new(if he {
+                            "English  ·  EN"
+                        } else {
+                            "עברית  ·  HE"
+                        }),
+                    )
+                    .clicked()
+                {
+                    self.settings.language = if he { "en" } else { "he" }.to_string();
+                    save_settings(&self.settings);
+                }
+                let update_label = if self.checking_updates {
+                    tr(he, "Checking for updates…", "בודק עדכונים…")
+                } else {
+                    tr(he, "Check for updates", "בדיקת עדכונים")
+                };
+                if ui
+                    .add_enabled(!self.checking_updates, egui::Button::new(update_label))
                     .clicked()
                 {
                     self.trigger_update_check(false);
                 }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(format!("TwinAudio  {CURRENT_VERSION_STR}"))
+                        .size(10.0)
+                        .color(p.text_secondary),
+                );
             });
         });
-
-        ui.add_space(12.0);
-
-        // Segmented Navigation Bar
-        egui::Frame::none()
-            .fill(p.card_bg)
-            .stroke(Stroke::new(1.0_f32, p.card_border))
-            .rounding(Rounding::same(10.0))
-            .inner_margin(Margin::same(4.0))
-            .show(ui, |ui| {
-                ui.columns(3, |cols| {
-                    self.nav_tab_button(&mut cols[0], ActiveTab::Devices, "🎧  Devices", p);
-                    self.nav_tab_button(&mut cols[1], ActiveTab::Settings, "⚙  Settings", p);
-                    self.nav_tab_button(&mut cols[2], ActiveTab::Guide, "❓  Quick Guide", p);
-                });
-            });
-    }
-
-    fn nav_tab_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        tab: ActiveTab,
-        label: &str,
-        p: &ThemePalette,
-    ) {
-        let selected = self.active_tab == tab;
-        let fill = if selected {
-            p.primary_accent
-        } else {
-            Color32::TRANSPARENT
-        };
-        let text_color = if selected {
-            Color32::WHITE
-        } else {
-            p.text_secondary
-        };
-
-        let btn = egui::Button::new(RichText::new(label).size(13.0).strong().color(text_color))
-            .fill(fill)
-            .stroke(Stroke::NONE)
-            .rounding(Rounding::same(7.0))
-            .min_size(Vec2::new(ui.available_width(), 32.0));
-
-        if ui.add(btn).clicked() {
-            self.active_tab = tab;
-        }
     }
 
     fn render_update_banner(&mut self, ui: &mut egui::Ui) {
+        let he = self.settings.language == "he";
         if let Some(rel) = self.available_release.clone() {
             egui::Frame::none()
                 .fill(Color32::from_rgb(23, 37, 84))
@@ -438,15 +534,19 @@ impl TwinAudioApp {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(format!("New update available: {}", rel.tag_name))
-                                .strong()
-                                .color(Color32::from_rgb(147, 197, 253)),
+                            RichText::new(if he {
+                                format!("עדכון חדש זמין: {}", rel.tag_name)
+                            } else {
+                                format!("New update available: {}", rel.tag_name)
+                            })
+                            .strong()
+                            .color(Color32::from_rgb(147, 197, 253)),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let lbl = if self.installing_update {
-                                "Installing..."
+                                tr(he, "Installing…", "מתקין…")
                             } else {
-                                "Install Now"
+                                tr(he, "Install now", "התקנה")
                             };
                             if ui
                                 .add_enabled(!self.installing_update, egui::Button::new(lbl))
@@ -462,6 +562,77 @@ impl TwinAudioApp {
     }
 
     fn render_devices_tab(&mut self, ui: &mut egui::Ui, p: &ThemePalette) {
+        let he = self.settings.language == "he";
+        let live = self.engine.is_running();
+        egui::Frame::none()
+            .fill(p.card_bg)
+            .stroke(Stroke::new(1.0_f32, p.card_border))
+            .rounding(Rounding::same(13.0))
+            .inner_margin(Margin::symmetric(17.0, 13.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let signal = if live { p.success } else { p.text_secondary };
+                    ui.painter()
+                        .circle_filled(ui.cursor().min + Vec2::new(7.0, 13.0), 5.0, signal);
+                    ui.add_space(18.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(if live {
+                                tr(he, "Audio is being shared", "השמע משותף עכשיו")
+                            } else {
+                                tr(he, "Ready when you are", "מוכן להתחיל כשנוח לך")
+                            })
+                            .size(14.0)
+                            .strong()
+                            .color(p.text_primary),
+                        );
+                        ui.label(
+                            RichText::new(if live {
+                                tr(
+                                    he,
+                                    "Signal is flowing to your listening devices.",
+                                    "השמע נשלח אל התקני ההאזנה שלך.",
+                                )
+                            } else {
+                                tr(
+                                    he,
+                                    "Choose a source and at least one output device.",
+                                    "יש לבחור מקור ולפחות התקן פלט אחד.",
+                                )
+                            })
+                            .size(11.5)
+                            .color(p.text_secondary),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let peak = if live { self.engine.input_peak() } else { 0.0 };
+                        draw_meter_bar(ui, peak, 110.0, 9.0, p.meter_track, p.primary_accent);
+                        ui.add_space(17.0);
+                        let output_count = self.settings.targets.len();
+                        let output_label = if he {
+                            rtl_visual(&format!(
+                                "{} {}",
+                                output_count,
+                                if output_count == 1 { "יציאה" } else { "יציאות" }
+                            ))
+                        } else {
+                            format!(
+                                "{} {}",
+                                output_count,
+                                if output_count == 1 { "output" } else { "outputs" }
+                            )
+                        };
+                        pill_badge(
+                            ui,
+                            &output_label,
+                            p.nav_selected,
+                            p.primary_accent,
+                            p.nav_border,
+                        );
+                    });
+                });
+            });
+        ui.add_space(12.0);
         // Optional warning/status strip
         if let Some(msg) = &self.status_message {
             egui::Frame::none()
@@ -481,10 +652,14 @@ impl TwinAudioApp {
         card_frame(p).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("SOURCE  •  Where Windows plays sound")
-                        .size(11.5)
-                        .strong()
-                        .color(p.primary_accent),
+                    RichText::new(tr(
+                        he,
+                        "SOURCE  ·  Windows playback device",
+                        "מקור שמע  ·  התקן ההשמעה של Windows",
+                    ))
+                    .size(11.5)
+                    .strong()
+                    .color(p.primary_accent),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let peak = if self.engine.is_running() {
@@ -496,7 +671,13 @@ impl TwinAudioApp {
 
                     if let Some(pid) = &self.settings.primary_device_id {
                         if let Some(dev) = self.devices.iter().find(|d| &d.id == pid) {
-                            pill_badge(ui, &dev.format_badge(), p.window_bg, p.text_secondary, p.card_border);
+                            pill_badge(
+                                ui,
+                                &dev.format_badge(),
+                                p.window_bg,
+                                p.text_secondary,
+                                p.card_border,
+                            );
                         }
                     }
                 });
@@ -511,7 +692,9 @@ impl TwinAudioApp {
                     .as_ref()
                     .and_then(|id| self.devices.iter().find(|d| &d.id == id))
                     .map(|d| d.display_label())
-                    .unwrap_or_else(|| "Select Primary Device".to_string());
+                    .unwrap_or_else(|| {
+                        tr(he, "Choose a source device", "בחירת התקן מקור").to_string()
+                    });
 
                 let mut changed_primary = false;
                 egui::ComboBox::from_id_salt("primary_combo_v3")
@@ -529,7 +712,11 @@ impl TwinAudioApp {
 
                 if ui
                     .button("↻")
-                    .on_hover_text("Refresh connected audio devices")
+                    .on_hover_text(tr(
+                        he,
+                        "Refresh connected audio devices",
+                        "רענון התקני שמע מחוברים",
+                    ))
                     .clicked()
                 {
                     self.trigger_device_refresh();
@@ -560,7 +747,7 @@ impl TwinAudioApp {
                 ui.label(RichText::new("🔊").size(14.0));
                 if ui
                     .add(egui::Slider::new(&mut vol_pct, 0.0..=100.0).show_value(false))
-                    .on_hover_text("Primary device volume")
+                    .on_hover_text(tr(he, "Source device volume", "עוצמת התקן המקור"))
                     .changed()
                 {
                     self.settings.primary_volume = vol_pct / 100.0;
@@ -574,9 +761,9 @@ impl TwinAudioApp {
                 );
 
                 let mute_lbl = if self.settings.is_primary_muted {
-                    "Muted"
+                    tr(he, "Muted", "מושתק")
                 } else {
-                    "Mute"
+                    tr(he, "Mute", "השתקה")
                 };
                 if ui.button(mute_lbl).clicked() {
                     self.settings.is_primary_muted = !self.settings.is_primary_muted;
@@ -584,8 +771,15 @@ impl TwinAudioApp {
                 }
 
                 if ui
-                    .selectable_label(self.primary_balance_open, "⚖ L/R")
-                    .on_hover_text("Adjust Left / Right channel balance")
+                    .selectable_label(
+                        self.primary_balance_open,
+                        tr(he, "⚖ Balance", "⚖ איזון ערוצים"),
+                    )
+                    .on_hover_text(tr(
+                        he,
+                        "Adjust left and right channels",
+                        "כוונון הערוצים הימני והשמאלי",
+                    ))
                     .clicked()
                 {
                     self.primary_balance_open = !self.primary_balance_open;
@@ -598,19 +792,23 @@ impl TwinAudioApp {
                         .find(|d| d.transport == AudioTransportType::Virtual)
                         .cloned();
                     let v_lbl = if self.installing_virtual {
-                        "Installing..."
+                        tr(he, "Installing…", "מתקין…")
                     } else if let Some(ref vd) = vdev {
                         if vd.friendly_name.to_ascii_lowercase().contains("twinaudio") {
-                            "✓ TwinAudio"
+                            tr(he, "✓ TwinAudio ready", "✓ TwinAudio מוכן")
                         } else {
-                            "Rename to TwinAudio"
+                            tr(he, "Rename device", "שינוי שם ההתקן")
                         }
                     } else {
-                        "⚡ Virtual Output"
+                        tr(he, "Virtual output", "יציאה וירטואלית")
                     };
                     if ui
                         .add_enabled(!self.installing_virtual, egui::Button::new(v_lbl))
-                        .on_hover_text("Setup a dedicated 'TwinAudio' output in Windows Sound Settings")
+                        .on_hover_text(tr(
+                            he,
+                            "Set up a dedicated TwinAudio output in Windows",
+                            "הגדרת יציאת TwinAudio ייעודית ב־Windows",
+                        ))
                         .clicked()
                     {
                         if let Some(vd) = vdev {
@@ -685,18 +883,27 @@ impl TwinAudioApp {
         // Section 2: Outputs Header
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!(
-                    "OUTPUTS  •  Play together on ({})",
-                    self.settings.targets.len()
-                ))
+                RichText::new(if he {
+                    rtl_visual(&format!(
+                        "יציאות שמע · {} {}",
+                        self.settings.targets.len(),
+                        if self.settings.targets.len() == 1 { "התקן" } else { "התקנים" }
+                    ))
+                } else {
+                    format!("LISTENERS  ·  {} devices", self.settings.targets.len())
+                })
                 .size(12.0)
                 .strong()
                 .color(p.secondary_accent),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .button("+ Add Device")
-                    .on_hover_text("Add another pair of headphones or speaker")
+                    .button(tr(he, "+ Add output", "+ הוספת יציאה"))
+                    .on_hover_text(tr(
+                        he,
+                        "Add another headphone or speaker",
+                        "הוספת אוזניות או רמקול",
+                    ))
                     .clicked()
                 {
                     let used: HashSet<String> = self
@@ -724,8 +931,12 @@ impl TwinAudioApp {
                 }
 
                 if ui
-                    .button("+ Add All")
-                    .on_hover_text("Add every connected playback device at once")
+                    .button(tr(he, "Add all", "הוספת כולם"))
+                    .on_hover_text(tr(
+                        he,
+                        "Add every connected playback device",
+                        "הוספת כל התקני ההשמעה המחוברים",
+                    ))
                     .clicked()
                 {
                     let used: HashSet<String> = self
@@ -774,7 +985,7 @@ impl TwinAudioApp {
 
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(format!("Device #{}", idx + 1))
+                                RichText::new(if he { format!("התקן {}", idx + 1) } else { format!("Output {:02}", idx + 1) })
                                     .size(13.0)
                                     .strong()
                                     .color(p.secondary_accent),
@@ -782,7 +993,7 @@ impl TwinAudioApp {
                             if is_same {
                                 pill_badge(
                                     ui,
-                                    "Same as Source",
+                                    &tr(he, "Same as source", "זהה למקור"),
                                     Color32::from_rgba_unmultiplied(245, 158, 11, 30),
                                     Color32::from_rgb(245, 158, 11),
                                     Color32::from_rgb(245, 158, 11),
@@ -790,7 +1001,7 @@ impl TwinAudioApp {
                             }
 
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("✕").on_hover_text("Remove this output").clicked() {
+                                if ui.button("×").on_hover_text(tr(he, "Remove this output", "הסרת יציאה זו")).clicked() {
                                     remove_idx = Some(idx);
                                 }
                                 if let Some(dev) =
@@ -827,7 +1038,7 @@ impl TwinAudioApp {
                             .iter()
                             .find(|d| d.id == target.device_id)
                             .map(|d| d.display_label())
-                            .unwrap_or_else(|| "Select Output Device".to_string());
+                            .unwrap_or_else(|| tr(he, "Choose an output device", "בחירת התקן פלט").to_string());
 
                         egui::ComboBox::from_id_salt(format!("target_v3_{idx}"))
                             .width(ui.available_width())
@@ -852,7 +1063,7 @@ impl TwinAudioApp {
                             ui.label(RichText::new("🔊").size(14.0));
                             if ui
                                 .add(egui::Slider::new(&mut t_vol, 0.0..=150.0).show_value(false))
-                                .on_hover_text("Relative volume for this device (0% - 150%)")
+                                .on_hover_text(tr(he, "Output volume (0%–150%)", "עוצמת יציאה (0%–150%)"))
                                 .changed()
                             {
                                 target.volume = t_vol / 100.0;
@@ -865,7 +1076,7 @@ impl TwinAudioApp {
                                     .color(p.text_primary),
                             );
 
-                            let ml = if target.is_muted { "Muted" } else { "Mute" };
+                            let ml = if target.is_muted { tr(he, "Muted", "מושתק") } else { tr(he, "Mute", "השתקה") };
                             if ui.button(ml).clicked() {
                                 target.is_muted = !target.is_muted;
                                 t_changed = true;
@@ -873,8 +1084,8 @@ impl TwinAudioApp {
 
                             let bal_open = self.expanded_balance.contains(&target.device_id);
                             if ui
-                                .selectable_label(bal_open, "⚖ L/R & Sync")
-                                .on_hover_text("Adjust Left/Right balance and Sync Delay (ms) to eliminate delay between devices")
+                                .selectable_label(bal_open, tr(he, "Balance & timing", "איזון וסנכרון"))
+                                .on_hover_text(tr(he, "Adjust channel balance and device timing", "כוונון איזון הערוצים ותזמון ההתקן"))
                                 .clicked()
                             {
                                 if bal_open {
@@ -885,10 +1096,10 @@ impl TwinAudioApp {
                             }
 
                             let eq_open = self.expanded_eq.contains(&target.device_id);
-                            let eq_lbl = if target.eq_enabled { "🎚 EQ ●" } else { "🎚 EQ" };
+                            let eq_lbl = if target.eq_enabled { tr(he, "EQ · on", "אקולייזר · פעיל") } else { tr(he, "Equalizer", "אקולייזר") };
                             if ui
                                 .selectable_label(eq_open, eq_lbl)
-                                .on_hover_text("Customize 5-band Equalizer (Bass / Mids / Treble) for this device")
+                                .on_hover_text(tr(he, "Adjust the five-band equalizer", "כוונון האקולייזר בעל חמשת התחומים"))
                                 .clicked()
                             {
                                 if eq_open {
@@ -942,7 +1153,7 @@ impl TwinAudioApp {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    RichText::new("Sync Delay")
+                                        RichText::new(tr(he, "Sync delay", "השהיית סנכרון"))
                                         .size(11.5)
                                         .color(p.text_secondary),
                                 );
@@ -1067,9 +1278,9 @@ impl TwinAudioApp {
                 Color32::from_rgb(14, 165, 233)
             };
             let btn_text = if running {
-                "⏹   Stop Mirroring"
+                tr(he, "■   Stop sharing audio", "■   עצירת שיתוף השמע")
             } else {
-                "▶   Start Mirroring"
+                tr(he, "▶   Start sharing audio", "▶   התחלת שיתוף השמע")
             };
 
             let btn = egui::Button::new(
@@ -1093,17 +1304,22 @@ impl TwinAudioApp {
     }
 
     fn render_settings_tab(&mut self, ui: &mut egui::Ui, p: &ThemePalette) {
+        let he = self.settings.language == "he";
         card_frame(p).show(ui, |ui| {
             ui.label(
-                RichText::new("Audio & Sync Buffer")
+                RichText::new(tr(he, "Audio synchronization", "סנכרון שמע"))
                     .size(14.0)
                     .strong()
                     .color(p.primary_accent),
             );
             ui.label(
-                RichText::new("Lower buffer = tighter lip-sync. Higher buffer = smoother wireless Bluetooth.")
-                    .size(11.5)
-                    .color(p.text_secondary),
+                RichText::new(tr(
+                    he,
+                    "Lower values reduce delay. Higher values can smooth Bluetooth audio.",
+                    "ערך נמוך מפחית השהיה. ערך גבוה עשוי לשפר את יציבות Bluetooth.",
+                ))
+                .size(11.5)
+                .color(p.text_secondary),
             );
             ui.add_space(8.0);
 
@@ -1125,9 +1341,20 @@ impl TwinAudioApp {
 
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Presets:").size(12.0).color(p.text_secondary));
-                for (name, ms) in [("USB (25ms)", 25u32), ("Mixed (60ms)", 60), ("Bluetooth (120ms)", 120)] {
-                    if ui.selectable_label(self.settings.buffer_latency_ms == ms, name).clicked() {
+                ui.label(
+                    RichText::new(tr(he, "Presets:", "הגדרות מוכנות:"))
+                        .size(12.0)
+                        .color(p.text_secondary),
+                );
+                for (name, ms) in [
+                    (tr(he, "USB (25 ms)", "USB ‏(25 מ״ש)"), 25u32),
+                    (tr(he, "Mixed (60 ms)", "משולב ‏(60 מ״ש)"), 60),
+                    (tr(he, "Bluetooth (120 ms)", "Bluetooth ‏(120 מ״ש)"), 120),
+                ] {
+                    if ui
+                        .selectable_label(self.settings.buffer_latency_ms == ms, name)
+                        .clicked()
+                    {
                         self.settings.buffer_latency_ms = ms;
                         save_settings(&self.settings);
                     }
@@ -1139,7 +1366,7 @@ impl TwinAudioApp {
 
         card_frame(p).show(ui, |ui| {
             ui.label(
-                RichText::new("Windows Integration & Volume")
+                RichText::new(tr(he, "Windows behavior", "שילוב עם Windows"))
                     .size(14.0)
                     .strong()
                     .color(p.secondary_accent),
@@ -1149,7 +1376,11 @@ impl TwinAudioApp {
             if ui
                 .checkbox(
                     &mut self.settings.sync_windows_volume,
-                    "Sync Windows volume slider to all outputs (50% on PC = 50% everywhere)",
+                    tr(
+                        he,
+                        "Sync Windows volume across all outputs",
+                        "סנכרון עוצמת Windows לכל היציאות",
+                    ),
                 )
                 .changed()
             {
@@ -1161,7 +1392,11 @@ impl TwinAudioApp {
             if ui
                 .checkbox(
                     &mut self.settings.auto_switch_default_device,
-                    "Auto-switch Windows default output to Primary Source while mirroring",
+                    tr(
+                        he,
+                        "Temporarily set the source as Windows default output",
+                        "הגדרת המקור כפלט ברירת המחדל של Windows בזמן השיקוף",
+                    ),
                 )
                 .changed()
             {
@@ -1170,7 +1405,11 @@ impl TwinAudioApp {
             if ui
                 .checkbox(
                     &mut self.settings.auto_mirror_on_start,
-                    "Automatically start mirroring when TwinAudio opens",
+                    tr(
+                        he,
+                        "Start audio sharing when TwinAudio opens",
+                        "התחלת שיתוף שמע עם פתיחת TwinAudio",
+                    ),
                 )
                 .changed()
             {
@@ -1179,7 +1418,11 @@ impl TwinAudioApp {
             if ui
                 .checkbox(
                     &mut self.settings.check_updates_on_start,
-                    "Check GitHub Releases for updates on startup",
+                    tr(
+                        he,
+                        "Check for updates when TwinAudio opens",
+                        "בדיקת עדכונים עם פתיחת TwinAudio",
+                    ),
                 )
                 .changed()
             {
@@ -1189,21 +1432,22 @@ impl TwinAudioApp {
     }
 
     fn render_guide_tab(&mut self, ui: &mut egui::Ui, p: &ThemePalette) {
+        let he = self.settings.language == "he";
         let steps = [
             (
-                "1. Pick Your Primary Source",
-                "Select where Windows sends sound. Click '⚡ Virtual Output' on the Devices tab to install a dedicated 'TwinAudio' output in Windows Sound Settings.",
+                tr(he, "01  ·  Choose a source", "01  ·  בחירת מקור שמע"),
+                tr(he, "Choose the Windows playback device to share. You can also set up a dedicated TwinAudio virtual output.", "בוחרים את התקן ההשמעה של Windows שרוצים לשתף. אפשר גם להגדיר יציאה וירטואלית ייעודית של TwinAudio."),
                 p.primary_accent,
             ),
             (
-                "2. Add 2, 3, or 10+ Outputs",
-                "Click '+ Add Device' or '+ Add All' to select every pair of USB headphones, Bluetooth headsets, or speakers you want to play together.",
+                tr(he, "02  ·  Add listening devices", "02  ·  הוספת התקני האזנה"),
+                tr(he, "Add USB or Bluetooth headphones, speakers, or any Windows playback device.", "מוסיפים אוזניות USB או Bluetooth, רמקולים או כל התקן השמעה של Windows."),
                 p.secondary_accent,
             ),
             (
-                "3. Press Start & Use Normal Volume",
-                "Press 'Start Mirroring'. Your Windows taskbar volume slider and keyboard Vol+/Vol-/Mute keys will control all connected devices together!",
-                Color32::from_rgb(16, 185, 129),
+                tr(he, "03  ·  Start listening", "03  ·  מתחילים להאזין"),
+                tr(he, "Start sharing audio, then set each device's volume, balance, and timing.", "מתחילים לשתף שמע, ואז מכוונים עוצמה, איזון ותזמון לכל התקן."),
+                p.success,
             ),
         ];
 
@@ -1238,24 +1482,31 @@ impl eframe::App for TwinAudioApp {
         let palette = ThemePalette::new(is_light);
         apply_egui_theme(ctx, &palette);
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(palette.window_bg).inner_margin(Margin::same(18.0)))
-            .show(ctx, |ui| {
-                self.render_header(ui, &palette);
-                ui.add_space(10.0);
-                self.render_update_banner(ui);
+        self.render_sidebar(ctx, &palette);
 
-                match self.active_tab {
-                    ActiveTab::Devices => self.render_devices_tab(ui, &palette),
-                    ActiveTab::Settings => self.render_settings_tab(ui, &palette),
-                    ActiveTab::Guide => self.render_guide_tab(ui, &palette),
-                }
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(palette.window_bg)
+                    .inner_margin(Margin::symmetric(26.0, 22.0)),
+            )
+            .show(ctx, |ui| {
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                    self.render_header(ui, &palette);
+                    self.render_update_banner(ui);
+                    match self.active_tab {
+                        ActiveTab::Devices => self.render_devices_tab(ui, &palette),
+                        ActiveTab::Settings => self.render_settings_tab(ui, &palette),
+                        ActiveTab::Guide => self.render_guide_tab(ui, &palette),
+                    }
+                });
             });
     }
 }
 
 struct ThemePalette {
     window_bg: Color32,
+    sidebar_bg: Color32,
     card_bg: Color32,
     card_border: Color32,
     text_primary: Color32,
@@ -1263,6 +1514,10 @@ struct ThemePalette {
     meter_track: Color32,
     primary_accent: Color32,
     secondary_accent: Color32,
+    success: Color32,
+    brand_ink: Color32,
+    nav_selected: Color32,
+    nav_border: Color32,
     is_light: bool,
 }
 
@@ -1270,38 +1525,64 @@ impl ThemePalette {
     fn new(is_light: bool) -> Self {
         if is_light {
             Self {
-                window_bg: Color32::from_rgb(241, 245, 249),
-                card_bg: Color32::WHITE,
-                card_border: Color32::from_rgb(203, 213, 225),
+                window_bg: Color32::from_rgb(242, 246, 249),
+                sidebar_bg: Color32::from_rgb(232, 239, 243),
+                card_bg: Color32::from_rgb(251, 253, 254),
+                card_border: Color32::from_rgb(207, 220, 226),
                 text_primary: Color32::from_rgb(15, 23, 42),
                 text_secondary: Color32::from_rgb(71, 85, 105),
                 meter_track: Color32::from_rgb(226, 232, 240),
-                primary_accent: Color32::from_rgb(2, 132, 199),
-                secondary_accent: Color32::from_rgb(124, 58, 237),
+                primary_accent: Color32::from_rgb(0, 132, 143),
+                secondary_accent: Color32::from_rgb(92, 92, 173),
+                success: Color32::from_rgb(0, 132, 100),
+                brand_ink: Color32::from_rgb(5, 28, 35),
+                nav_selected: Color32::from_rgb(214, 234, 236),
+                nav_border: Color32::from_rgb(176, 211, 214),
                 is_light: true,
             }
         } else {
             Self {
-                window_bg: Color32::from_rgb(15, 23, 42),
-                card_bg: Color32::from_rgb(30, 41, 59),
-                card_border: Color32::from_rgb(51, 65, 85),
-                text_primary: Color32::from_rgb(248, 250, 252),
-                text_secondary: Color32::from_rgb(148, 163, 184),
-                meter_track: Color32::from_rgb(15, 23, 42),
-                primary_accent: Color32::from_rgb(56, 189, 248),
-                secondary_accent: Color32::from_rgb(167, 139, 250),
+                window_bg: Color32::from_rgb(11, 18, 29),
+                sidebar_bg: Color32::from_rgb(10, 16, 25),
+                card_bg: Color32::from_rgb(19, 29, 43),
+                card_border: Color32::from_rgb(37, 53, 70),
+                text_primary: Color32::from_rgb(238, 246, 249),
+                text_secondary: Color32::from_rgb(147, 166, 181),
+                meter_track: Color32::from_rgb(11, 18, 29),
+                primary_accent: Color32::from_rgb(83, 217, 224),
+                secondary_accent: Color32::from_rgb(173, 161, 231),
+                success: Color32::from_rgb(101, 220, 170),
+                brand_ink: Color32::from_rgb(5, 28, 35),
+                nav_selected: Color32::from_rgb(25, 43, 55),
+                nav_border: Color32::from_rgb(41, 72, 83),
                 is_light: false,
             }
         }
     }
 }
 
+fn tr(he: bool, en: &str, heb: &str) -> String {
+    if he {
+        rtl_visual(heb)
+    } else {
+        en.to_owned()
+    }
+}
+
+fn rtl_visual(text: &str) -> String {
+    let bidi = unicode_bidi::BidiInfo::new(text, None);
+    let Some(paragraph) = bidi.paragraphs.first() else {
+        return text.to_owned();
+    };
+    bidi.reorder_line(paragraph, paragraph.range.clone()).to_string()
+}
+
 fn card_frame(p: &ThemePalette) -> egui::Frame {
     egui::Frame::none()
         .fill(p.card_bg)
         .stroke(Stroke::new(1.0_f32, p.card_border))
-        .rounding(Rounding::same(12.0))
-        .inner_margin(Margin::same(14.0))
+        .rounding(Rounding::same(13.0))
+        .inner_margin(Margin::same(17.0))
 }
 
 fn pill_badge(ui: &mut egui::Ui, text: &str, bg: Color32, fg: Color32, border: Color32) {
@@ -1352,9 +1633,9 @@ fn apply_egui_theme(ctx: &egui::Context, p: &ThemePalette) {
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.slider_width = 240.0;
-    style.spacing.button_padding = Vec2::new(10.0, 5.0);
-    style.spacing.item_spacing = Vec2::new(8.0, 7.0);
+    style.spacing.slider_width = 280.0;
+    style.spacing.button_padding = Vec2::new(12.0, 7.0);
+    style.spacing.item_spacing = Vec2::new(10.0, 9.0);
     ctx.set_style(style);
 }
 
