@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,6 +15,7 @@ use crate::eq::{EQ_LABELS, EQ_PRESETS};
 use crate::models::{AudioDeviceInfo, AudioTransportType, MirrorTargetConfig, ReleaseInfo};
 use crate::policy_config::set_default_playback_device;
 use crate::settings::{load_settings, save_settings, AppSettings};
+use crate::tray;
 use crate::updater::{check_for_updates, download_and_run_installer, CURRENT_VERSION_STR};
 use crate::virtual_output::{install_vb_cable_and_rename, rename_endpoint_to_twinaudio};
 
@@ -44,6 +47,7 @@ pub struct TwinAudioApp {
     checking_updates: bool,
     installing_update: bool,
     installing_virtual: bool,
+    exit_requested: bool,
     last_device_poll: Instant,
     rx_bg: Receiver<BgEvent>,
     tx_bg: mpsc::Sender<BgEvent>,
@@ -70,6 +74,7 @@ impl TwinAudioApp {
             checking_updates: false,
             installing_update: false,
             installing_virtual: false,
+            exit_requested: false,
             last_device_poll: Instant::now(),
             rx_bg,
             tx_bg,
@@ -156,7 +161,7 @@ impl TwinAudioApp {
         });
     }
 
-    fn trigger_update_check(&mut self, silent: bool) {
+    pub fn trigger_update_check(&mut self, silent: bool) {
         if self.checking_updates {
             return;
         }
@@ -253,6 +258,99 @@ impl TwinAudioApp {
         }
     }
 
+    /// Starts or stops mirroring; `false` means it could not be started.
+    pub fn toggle_mirroring(&mut self) -> bool {
+        if self.engine.is_running() {
+            self.stop_mirroring();
+            true
+        } else {
+            self.start_mirroring(false);
+            self.engine.is_running()
+        }
+    }
+
+    /// Work that must go on whether or not the window is visible.
+    pub fn background_tick(&mut self, ctx: &egui::Context) {
+        self.process_bg_events(ctx);
+        if !self.engine.is_running() && self.last_device_poll.elapsed() > Duration::from_secs(4) {
+            self.last_device_poll = Instant::now();
+            self.trigger_device_refresh();
+        }
+    }
+
+    pub fn shutdown(&mut self) {
+        self.stop_mirroring();
+        save_settings(&self.settings);
+    }
+
+    pub fn exit_requested(&self) -> bool {
+        self.exit_requested
+    }
+
+    pub fn is_hebrew(&self) -> bool {
+        self.settings.language == "he"
+    }
+
+    pub fn minimize_to_tray(&self) -> bool {
+        self.settings.minimize_to_tray
+    }
+
+    pub fn close_to_tray(&self) -> bool {
+        self.settings.close_to_tray
+    }
+
+    // Tray texts are drawn by Windows, which handles RTL itself: no `tr` / `rtl_visual` here.
+
+    pub fn tray_tooltip(&self) -> String {
+        let count = self.engine.active_output_count;
+        match (self.engine.is_running(), self.is_hebrew()) {
+            (true, true) => format!("TwinAudio — משדר ל־{count} התקנים"),
+            (true, false) => format!("TwinAudio — sending to {count} device(s)"),
+            (false, true) => "TwinAudio — השידור כבוי".to_string(),
+            (false, false) => "TwinAudio — not sending".to_string(),
+        }
+    }
+
+    /// Open, start/stop, check for updates, exit.
+    pub fn tray_menu_labels(&self) -> [&'static str; 4] {
+        let running = self.engine.is_running();
+        if self.is_hebrew() {
+            [
+                "פתיחת TwinAudio",
+                if running { "עצירת השידור" } else { "התחלת השידור" },
+                "בדיקת עדכונים",
+                "יציאה",
+            ]
+        } else {
+            [
+                "Open TwinAudio",
+                if running { "Stop sharing" } else { "Start sharing" },
+                "Check for updates",
+                "Exit",
+            ]
+        }
+    }
+
+    /// The one-time "still running" notice, or `None` once it has been shown.
+    pub fn take_tray_hint(&mut self) -> Option<(&'static str, &'static str)> {
+        if self.settings.tray_hint_shown {
+            return None;
+        }
+        self.settings.tray_hint_shown = true;
+        save_settings(&self.settings);
+        Some(if self.is_hebrew() {
+            (
+                "TwinAudio ממשיכה לפעול ברקע",
+                "לחיצה על הסמל ליד השעון פותחת את החלון. ליציאה: לחיצה ימנית ואז \"יציאה\".",
+            )
+        } else {
+            (
+                "TwinAudio is still running",
+                "Click the icon near the clock to open it. To quit, right-click it and choose Exit.",
+            )
+        })
+    }
+
     fn process_bg_events(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.rx_bg.try_recv() {
             match ev {
@@ -281,7 +379,10 @@ impl TwinAudioApp {
                 BgEvent::UpdateInstalled(res) => {
                     self.installing_update = false;
                     match res {
-                        Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                        Ok(()) => {
+                            self.exit_requested = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
                         Err(e) => self.status_message = Some(format!("Update failed: {e}")),
                     }
                 }
@@ -1428,6 +1529,32 @@ impl TwinAudioApp {
             {
                 save_settings(&self.settings);
             }
+            if ui
+                .checkbox(
+                    &mut self.settings.minimize_to_tray,
+                    tr(
+                        he,
+                        "Minimize to the system tray",
+                        "מזעור החלון מעביר לסמל ליד השעון",
+                    ),
+                )
+                .changed()
+            {
+                save_settings(&self.settings);
+            }
+            if ui
+                .checkbox(
+                    &mut self.settings.close_to_tray,
+                    tr(
+                        he,
+                        "Keep running in the system tray when the window is closed",
+                        "סגירת החלון משאירה את TwinAudio פועלת ליד השעון",
+                    ),
+                )
+                .changed()
+            {
+                save_settings(&self.settings);
+            }
         });
     }
 
@@ -1462,20 +1589,46 @@ impl TwinAudioApp {
     }
 }
 
-impl eframe::App for TwinAudioApp {
+/// What eframe runs. The app itself is shared with the tray, which also works while
+/// the window is hidden.
+pub struct AppShell(Rc<RefCell<TwinAudioApp>>);
+
+impl AppShell {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let app = Rc::new(RefCell::new(TwinAudioApp::new(cc)));
+        tray::install(cc, app.clone());
+        Self(app)
+    }
+}
+
+impl eframe::App for AppShell {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.stop_mirroring();
-        save_settings(&self.settings);
+        if let Ok(mut app) = self.0.try_borrow_mut() {
+            app.shutdown();
+        }
+        tray::remove();
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.process_bg_events(ctx);
+        if tray::in_tray() {
+            // Nothing to draw; the tray does the background work. See `settle_event_loop`.
+            ctx.request_repaint_after(Duration::from_secs(3600));
+            return;
+        }
+        match self.0.try_borrow_mut() {
+            Ok(mut app) => app.draw(ctx),
+            // A tray command is still being carried out further up the stack.
+            Err(_) => ctx.request_repaint_after(Duration::from_millis(50)),
+        }
+    }
+}
+
+impl TwinAudioApp {
+    fn draw(&mut self, ctx: &egui::Context) {
+        self.background_tick(ctx);
 
         if self.engine.is_running() {
             ctx.request_repaint_after(Duration::from_millis(45));
-        } else if self.last_device_poll.elapsed() > Duration::from_secs(4) {
-            self.last_device_poll = Instant::now();
-            self.trigger_device_refresh();
         }
 
         let is_light = self.settings.theme == "light";

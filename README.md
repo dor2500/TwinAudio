@@ -75,7 +75,7 @@ Windows normally allows only one playback device to receive system audio at a ti
 | **Live Dual VU Meters (`HP1` / `HP2`)** | Real-time peak meters confirming audio is actively captured and transmitted to both headphones. |
 | **Sync Buffer (`10–300 ms`)** | Fine-tune latency vs. stability. Default is `25 ms` for USB, and automatically adapts (`≥ 60 ms` + WASAPI event/timer fallback) for Bluetooth A2DP headphones. |
 | **Auto-Start & Auto-Reconnect** | Automatically starts mirroring when TwinAudio launches and reconnects whenever USB headphones are re-plugged. |
-| **System Tray Mode** | Closing the window minimizes TwinAudio to the Windows tray with quick `Start/Stop Mirroring`, `Check for Updates`, and `Exit` controls. |
+| **System Tray Mode** | Minimizing or closing the window keeps TwinAudio running in the Windows tray, with quick `Start/Stop sharing`, `Check for updates`, and `Exit` controls. Each can be turned off in **Preferences**. |
 | **Built-in GitHub Releases Updater** | Checks `dor2500/TwinAudio` releases on startup (or via the `Updates` button), downloads `TwinAudio-Setup.exe` with a progress bar, and runs a silent upgrade + automatic restart. |
 | **Virtual `TwinAudio` Output & Auto-Switch** | Automatically switches Windows' default audio output to your Primary Source (e.g. a virtual **`TwinAudio`** device via VB-Cable) when mirroring starts, and restores your previous output when you stop. |
 | **Dark & Light Themes (`🌙 / ☀️`)** | Switch seamlessly between Dark Mode and Light Mode in one click. |

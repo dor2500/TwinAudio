@@ -7,6 +7,7 @@ mod eq;
 mod models;
 mod policy_config;
 mod settings;
+mod tray;
 mod updater;
 mod virtual_output;
 
@@ -24,6 +25,10 @@ fn load_app_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    if !tray::claim_single_instance() {
+        return Ok(());
+    }
+
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1040.0, 780.0])
         .with_min_inner_size([860.0, 650.0]);
@@ -40,6 +45,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "TwinAudio — Multi-Device USB & Bluetooth Audio",
         options,
-        Box::new(|cc| Ok(Box::new(app::TwinAudioApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(app::AppShell::new(cc)))),
     )
 }

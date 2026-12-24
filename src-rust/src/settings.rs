@@ -19,6 +19,9 @@ pub struct AppSettings {
     pub auto_switch_default_device: bool,
     pub sync_windows_volume: bool,
     pub check_updates_on_start: bool,
+    pub minimize_to_tray: bool,
+    pub close_to_tray: bool,
+    pub tray_hint_shown: bool,
     pub language: String,
     pub theme: String,
 }
@@ -38,6 +41,9 @@ impl Default for AppSettings {
             auto_switch_default_device: true,
             sync_windows_volume: true,
             check_updates_on_start: true,
+            minimize_to_tray: true,
+            close_to_tray: true,
+            tray_hint_shown: false,
             language: "en".to_string(),
             theme: "dark".to_string(),
         }
