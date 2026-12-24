@@ -626,9 +626,14 @@ impl TwinAudioApp {
 
     fn render_update_banner(&mut self, ui: &mut egui::Ui) {
         let he = self.settings.language == "he";
+        let light = self.settings.theme == "light";
         if let Some(rel) = self.available_release.clone() {
             egui::Frame::none()
-                .fill(Color32::from_rgb(23, 37, 84))
+                .fill(if light {
+                    Color32::from_rgb(219, 234, 254)
+                } else {
+                    Color32::from_rgb(23, 37, 84)
+                })
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(59, 130, 246)))
                 .rounding(Rounding::same(10.0))
                 .inner_margin(Margin::same(10.0))
@@ -636,12 +641,16 @@ impl TwinAudioApp {
                     ui.horizontal(|ui| {
                         ui.label(
                             RichText::new(if he {
-                                format!("עדכון חדש זמין: {}", rel.tag_name)
+                                rtl_visual(&format!("עדכון חדש זמין: {}", rel.tag_name))
                             } else {
                                 format!("New update available: {}", rel.tag_name)
                             })
                             .strong()
-                            .color(Color32::from_rgb(147, 197, 253)),
+                            .color(if light {
+                                Color32::from_rgb(30, 64, 175)
+                            } else {
+                                Color32::from_rgb(147, 197, 253)
+                            }),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let lbl = if self.installing_update {
@@ -1086,7 +1095,7 @@ impl TwinAudioApp {
 
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(if he { format!("התקן {}", idx + 1) } else { format!("Output {:02}", idx + 1) })
+                                RichText::new(if he { rtl_visual(&format!("התקן {}", idx + 1)) } else { format!("Output {:02}", idx + 1) })
                                     .size(13.0)
                                     .strong()
                                     .color(p.secondary_accent),
@@ -1096,7 +1105,11 @@ impl TwinAudioApp {
                                     ui,
                                     &tr(he, "Same as source", "זהה למקור"),
                                     Color32::from_rgba_unmultiplied(245, 158, 11, 30),
-                                    Color32::from_rgb(245, 158, 11),
+                                    if p.is_light {
+                                        Color32::from_rgb(146, 64, 14)
+                                    } else {
+                                        Color32::from_rgb(245, 158, 11)
+                                    },
                                     Color32::from_rgb(245, 158, 11),
                                 );
                             }
@@ -1466,6 +1479,32 @@ impl TwinAudioApp {
         ui.add_space(10.0);
 
         card_frame(p).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(
+                RichText::new(tr(he, "Appearance", "מראה"))
+                    .size(14.0)
+                    .strong()
+                    .color(p.primary_accent),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                for (theme, name) in [
+                    ("light", tr(he, "☼  Light", "☼  בהיר")),
+                    ("dark", tr(he, "☾  Dark", "☾  כהה")),
+                ] {
+                    // Anything but "light" is drawn dark.
+                    let selected = (self.settings.theme == "light") == (theme == "light");
+                    if ui.selectable_label(selected, name).clicked() {
+                        self.settings.theme = theme.to_string();
+                        save_settings(&self.settings);
+                    }
+                }
+            });
+        });
+
+        ui.add_space(10.0);
+
+        card_frame(p).show(ui, |ui| {
             ui.label(
                 RichText::new(tr(he, "Windows behavior", "שילוב עם Windows"))
                     .size(14.0)
@@ -1563,17 +1602,17 @@ impl TwinAudioApp {
         let steps = [
             (
                 tr(he, "01  ·  Choose a source", "01  ·  בחירת מקור שמע"),
-                tr(he, "Choose the Windows playback device to share. You can also set up a dedicated TwinAudio virtual output.", "בוחרים את התקן ההשמעה של Windows שרוצים לשתף. אפשר גם להגדיר יציאה וירטואלית ייעודית של TwinAudio."),
+                ("Choose the Windows playback device to share. You can also set up a dedicated TwinAudio virtual output.", "בוחרים את התקן ההשמעה של Windows שרוצים לשתף. אפשר גם להגדיר יציאה וירטואלית ייעודית של TwinAudio."),
                 p.primary_accent,
             ),
             (
                 tr(he, "02  ·  Add listening devices", "02  ·  הוספת התקני האזנה"),
-                tr(he, "Add USB or Bluetooth headphones, speakers, or any Windows playback device.", "מוסיפים אוזניות USB או Bluetooth, רמקולים או כל התקן השמעה של Windows."),
+                ("Add USB or Bluetooth headphones, speakers, or any Windows playback device.", "מוסיפים אוזניות USB או Bluetooth, רמקולים או כל התקן השמעה של Windows."),
                 p.secondary_accent,
             ),
             (
                 tr(he, "03  ·  Start listening", "03  ·  מתחילים להאזין"),
-                tr(he, "Start sharing audio, then set each device's volume, balance, and timing.", "מתחילים לשתף שמע, ואז מכוונים עוצמה, איזון ותזמון לכל התקן."),
+                ("Start sharing audio, then set each device's volume, balance, and timing.", "מתחילים לשתף שמע, ואז מכוונים עוצמה, איזון ותזמון לכל התקן."),
                 p.success,
             ),
         ];
@@ -1582,7 +1621,7 @@ impl TwinAudioApp {
             card_frame(p).show(ui, |ui| {
                 ui.label(RichText::new(title).size(14.0).strong().color(accent));
                 ui.add_space(4.0);
-                ui.label(RichText::new(body).size(12.5).color(p.text_primary));
+                paragraph(ui, he, body.0, body.1, 12.5, p.text_primary);
             });
             ui.add_space(8.0);
         }
@@ -1723,11 +1762,66 @@ fn tr(he: bool, en: &str, heb: &str) -> String {
 }
 
 fn rtl_visual(text: &str) -> String {
-    let bidi = unicode_bidi::BidiInfo::new(text, None);
-    let Some(paragraph) = bidi.paragraphs.first() else {
-        return text.to_owned();
+    // Always a right-to-left sentence, even when it opens with a word such as "USB".
+    let bidi = unicode_bidi::BidiInfo::new(text, Some(unicode_bidi::Level::rtl()));
+    // Reordering moves characters but does not mirror them, so a bracket inside a
+    // right-to-left run has to be swapped for its counterpart.
+    let (chars, levels): (Vec<char>, Vec<unicode_bidi::Level>) = text
+        .char_indices()
+        .filter(|(_, c)| !matches!(c, '\u{200E}' | '\u{200F}'))
+        .map(|(i, c)| {
+            let level = bidi.levels[i];
+            let c = match c {
+                '(' if level.is_rtl() => ')',
+                ')' if level.is_rtl() => '(',
+                _ => c,
+            };
+            (c, level)
+        })
+        .unzip();
+    unicode_bidi::BidiInfo::reorder_visual(&levels)
+        .into_iter()
+        .map(|i| chars[i])
+        .collect()
+}
+
+/// A paragraph that may wrap. Hebrew has to be broken into lines before it is reordered;
+/// otherwise egui wraps the reordered text and the sentence starts on the last line.
+fn paragraph(ui: &mut egui::Ui, he: bool, en: &str, heb: &str, size: f32, color: Color32) {
+    if !he {
+        ui.label(RichText::new(en).size(size).color(color));
+        return;
+    }
+    let max = ui.available_width();
+    let font = egui::FontId::proportional(size);
+    let fits = |line: &str| {
+        ui.fonts(|f| f.layout_no_wrap(line.to_owned(), font.clone(), color).size().x) <= max
     };
-    bidi.reorder_line(paragraph, paragraph.range.clone()).to_string()
+    let mut lines = vec![String::new()];
+    for word in heb.split_whitespace() {
+        let last = lines.last_mut().expect("never empty");
+        let candidate = if last.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{last} {word}")
+        };
+        if last.is_empty() || fits(&candidate) {
+            *last = candidate;
+        } else {
+            lines.push(word.to_owned());
+        }
+    }
+    let visual: Vec<String> = lines.iter().map(|l| rtl_visual(l)).collect();
+    let align = if visual.len() > 1 { egui::Align::Max } else { egui::Align::Min };
+    let mut job = egui::text::LayoutJob::simple(visual.join("\n"), font.clone(), color, f32::INFINITY);
+    job.halign = align;
+    if align == egui::Align::Max {
+        let galley = ui.fonts(|f| f.layout_job(job));
+        let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+        ui.painter().galley(rect.right_top(), galley, color);
+    } else {
+        ui.label(job);
+    }
 }
 
 fn card_frame(p: &ThemePalette) -> egui::Frame {
@@ -1777,12 +1871,35 @@ fn apply_egui_theme(ctx: &egui::Context, p: &ThemePalette) {
     visuals.window_fill = p.card_bg;
     visuals.panel_fill = p.window_bg;
     visuals.widgets.noninteractive.fg_stroke.color = p.text_primary;
-    visuals.widgets.inactive.bg_fill = if p.is_light {
-        Color32::from_rgb(226, 232, 240)
+    let (idle, hover, pressed) = if p.is_light {
+        (
+            Color32::from_rgb(222, 231, 237),
+            Color32::from_rgb(205, 220, 228),
+            Color32::from_rgb(188, 208, 218),
+        )
     } else {
-        Color32::from_rgb(30, 41, 59)
+        (
+            Color32::from_rgb(30, 41, 59),
+            Color32::from_rgb(41, 56, 78),
+            Color32::from_rgb(52, 70, 96),
+        )
     };
+    for (widget, fill) in [
+        (&mut visuals.widgets.inactive, idle),
+        (&mut visuals.widgets.hovered, hover),
+        (&mut visuals.widgets.active, pressed),
+        (&mut visuals.widgets.open, hover),
+    ] {
+        widget.bg_fill = fill;
+        widget.weak_bg_fill = fill;
+        widget.fg_stroke.color = p.text_primary;
+    }
     visuals.selection.bg_fill = p.primary_accent;
+    visuals.selection.stroke.color = if p.is_light {
+        Color32::WHITE
+    } else {
+        p.brand_ink
+    };
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
@@ -1803,6 +1920,31 @@ fn install_windows_font(ctx: &egui::Context) {
             .entry(egui::FontFamily::Proportional)
             .or_default()
             .insert(0, "segoeui".to_owned());
+        // Segoe UI lacks symbols such as ◉ ◇ ☾ ☼, and so do egui's own fonts.
+        if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\seguisym.ttf") {
+            fonts
+                .font_data
+                .insert("seguisym".to_owned(), egui::FontData::from_owned(bytes));
+            fonts
+                .families
+                .entry(egui::FontFamily::Proportional)
+                .or_default()
+                .push("seguisym".to_owned());
+        }
         ctx.set_fonts(fonts);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rtl_visual;
+
+    #[test]
+    fn hebrew_is_reordered_for_display() {
+        assert_eq!(rtl_visual("התקן 12"), "12 ןקתה");
+        // A leading English word stays on the right, where a Hebrew sentence starts.
+        assert_eq!(rtl_visual("USB (25 מ״ש)"), "(ש״מ 25) USB");
+        assert_eq!(rtl_visual("עדכון: v3.2.4"), "v3.2.4 :ןוכדע");
+        assert_eq!(rtl_visual("USB \u{200F}(א)"), "(א) USB");
     }
 }
