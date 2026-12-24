@@ -116,3 +116,7 @@ The installer will be output to `artifacts/installer/TwinAudio-Setup.exe`.
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+## תנאי שימוש ופרטיות | Terms and Privacy
+
+[תנאי שימוש | Terms of Use](TERMS.md) · [מדיניות פרטיות | Privacy Policy](PRIVACY.md)
